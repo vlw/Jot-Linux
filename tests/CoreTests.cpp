@@ -4,6 +4,7 @@
 
 #include "core/DictionaryStore.h"
 #include "core/HistoryStore.h"
+#include "core/HotkeyProcessor.h"
 #include "core/SecretStore.h"
 #include "core/Settings.h"
 #include "core/TextPipeline.h"
@@ -297,6 +298,37 @@ private slots:
         QCOMPARE(SecretStore::maskKey("   "), QString());
         QCOMPARE(SecretStore::maskKey("12345678"), QStringLiteral("••••••••"));
         QCOMPARE(SecretStore::maskKey("  AIzaSyDemoKey1234  "), QStringLiteral("AIza•••1234"));
+    }
+
+    void hotkeyHoldAndToggleModes()
+    {
+        using E = HotkeyProcessor::Event;
+        using I = HotkeyIntent;
+
+        // Default hold mode + double-tap lock stays intact
+        HotkeyProcessor hold;
+        hold.doubleTapLockEnabled = true;
+        QCOMPARE(hold.handle(E::HotkeyDown, 0.0).intents, std::vector<I>({I::Begin}));
+        auto tap1 = hold.handle(E::HotkeyUp, 0.1);
+        QVERIFY(tap1.intents.empty());
+        QVERIFY(tap1.armTimer.has_value());
+        QCOMPARE(hold.handle(E::HotkeyDown, 0.25).intents, std::vector<I>({I::LockIn}));
+        QVERIFY(hold.handle(E::HotkeyUp, 0.30).intents.empty());
+        QCOMPARE(hold.handle(E::HotkeyDown, 2.0).intents, std::vector<I>({I::Finalize}));
+
+        // Toggle mode: press to start, release does nothing, typing after release does nothing, press again finishes
+        HotkeyProcessor tog;
+        tog.toggleModeEnabled = true;
+        QCOMPARE(tog.handle(E::HotkeyDown, 0.0).intents, std::vector<I>({I::Begin}));
+        QVERIFY(tog.handle(E::HotkeyUp, 0.08).intents.empty());
+        QVERIFY(tog.handle(E::OtherKeyDown, 0.5).intents.empty());
+        QCOMPARE(tog.handle(E::HotkeyDown, 3.0).intents, std::vector<I>({I::Finalize}));
+        QVERIFY(tog.handle(E::HotkeyUp, 3.08).intents.empty());
+
+        // Toggle mode chord guard: pressing another key while hotkey is physically down aborts accidentally
+        QCOMPARE(tog.handle(E::HotkeyDown, 5.0).intents, std::vector<I>({I::Begin}));
+        QCOMPARE(tog.handle(E::OtherKeyDown, 5.05).intents, std::vector<I>({I::AbortAccidental}));
+        QVERIFY(tog.handle(E::HotkeyUp, 5.10).intents.empty());
     }
 };
 

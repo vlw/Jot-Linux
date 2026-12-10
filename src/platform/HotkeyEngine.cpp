@@ -271,7 +271,7 @@ HotkeyEngine::HotkeyEngine()
     m_timer.setSingleShot(true);
     connect(&m_timer, &QTimer::timeout, this, [this] { feed(HotkeyProcessor::Event::DoubleTapTimeout); });
     connect(&Settings::instance(), &Settings::changed, this, [this](const QString &key) {
-        if (key == "hotkeyCode" || key == "secondaryHotkeyCode" || key == "doubleTapLock") applySettings();
+        if (key == "hotkeyCode" || key == "secondaryHotkeyCode" || key == "hotkeyMode" || key == "doubleTapLock") applySettings();
         if (key == "hotkeyBackend") start();
     });
 }
@@ -284,6 +284,12 @@ void HotkeyEngine::applySettings()
     const int sec = Settings::instance().secondaryHotkeyCode();
     m_secondaryHotkey = (sec > 0 && sec != m_hotkey) ? sec : 0;
     m_heldHotkeys.clear();
+    const bool toggle = Settings::instance().hotkeyToggleMode();
+    if (m_processor.toggleModeEnabled != toggle) {
+        m_processor.reset();
+        m_timer.stop();
+    }
+    m_processor.toggleModeEnabled = toggle;
     m_processor.doubleTapLockEnabled = Settings::instance().doubleTapLockEnabled();
 }
 

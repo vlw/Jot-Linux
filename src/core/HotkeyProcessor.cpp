@@ -9,13 +9,20 @@ HotkeyProcessor::Effects HotkeyProcessor::handle(Event event, double now)
     switch (m_phase) {
     case Phase::Idle:
         if (event == Event::HotkeyDown) {
-            m_phase = Phase::Pressed;
             m_downAt = now;
             m_sessionStartAt = now;
-            m_swallowNextUp = false;
+            m_keyPhysicallyDown = true;
+            if (toggleModeEnabled) {
+                m_phase = Phase::Locked;
+                m_swallowNextUp = true;
+            } else {
+                m_phase = Phase::Pressed;
+                m_swallowNextUp = false;
+            }
             fx.intents = {HotkeyIntent::Begin};
         } else if (event == Event::HotkeyUp) {
             m_swallowNextUp = false; // residual up from an already-classified press
+            m_keyPhysicallyDown = false;
         }
         break;
 
@@ -92,14 +99,26 @@ HotkeyProcessor::Effects HotkeyProcessor::handle(Event event, double now)
         case Event::HotkeyDown:
             m_phase = Phase::Idle;
             m_swallowNextUp = true;
+            m_keyPhysicallyDown = true;
             fx.intents = {HotkeyIntent::Finalize};
             break;
         case Event::EscDown:
             m_phase = Phase::Idle;
+            m_keyPhysicallyDown = false;
             fx.intents = {HotkeyIntent::Cancel};
+            break;
+        case Event::OtherKeyDown:
+            // In toggle mode, another key pressed while the dictation key is still
+            // physically held (e.g. Right Ctrl + C) is an accidental chord, not dictation.
+            if (toggleModeEnabled && m_keyPhysicallyDown) {
+                m_phase = Phase::Idle;
+                m_swallowNextUp = true;
+                fx.intents = {HotkeyIntent::AbortAccidental};
+            }
             break;
         case Event::HotkeyUp:
             m_swallowNextUp = false;
+            m_keyPhysicallyDown = false;
             break;
         default:
             break;

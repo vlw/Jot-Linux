@@ -93,6 +93,10 @@ public:
     void setHotkeyCode(int code) { set("hotkeyCode", code); }
     int secondaryHotkeyCode() const { return value("secondaryHotkeyCode", 0).toInt(); }
     void setSecondaryHotkeyCode(int code) { set("secondaryHotkeyCode", code); }
+    /// "hold" (default: hold-to-talk + optional double-tap/Space lock) | "toggle" (press to start, press to stop).
+    QString hotkeyMode() const { return value("hotkeyMode", "hold").toString() == "toggle" ? QStringLiteral("toggle") : QStringLiteral("hold"); }
+    bool hotkeyToggleMode() const { return hotkeyMode() == "toggle"; }
+    void setHotkeyMode(const QString &m) { set("hotkeyMode", m == "toggle" ? "toggle" : "hold"); }
     /// "auto" | "evdev" | "portal"
     QString hotkeyBackend() const { return value("hotkeyBackend", "auto").toString(); }
     void setHotkeyBackend(const QString &v) { set("hotkeyBackend", v); }

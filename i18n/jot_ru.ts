@@ -415,6 +415,10 @@ they're spelled right in every dictation.</source>
         <translation>Как в системе</translation>
     </message>
     <message>
+        <source>Press once to start recording, press again to finish. Esc cancels.</source>
+        <translation>Одно нажатие начинает запись, второе заканчивает. Esc отменяет.</translation>
+    </message>
+    <message>
         <source>Hold to talk. Tap Space while holding to go hands-free. Esc cancels.</source>
         <translation>Удерживайте, чтобы говорить. Нажмите Space, удерживая клавишу, — режим без рук. Esc отменяет.</translation>
     </message>
@@ -449,6 +453,18 @@ they're spelled right in every dictation.</source>
     <message>
         <source>Clear</source>
         <translation>Очистить</translation>
+    </message>
+    <message>
+        <source>Key mode</source>
+        <translation>Режим клавиши</translation>
+    </message>
+    <message>
+        <source>Hold to talk</source>
+        <translation>Удерживать для записи</translation>
+    </message>
+    <message>
+        <source>Press to start, press to stop</source>
+        <translation>Нажать — начать, нажать — закончить</translation>
     </message>
     <message>
         <source>Double-tap to lock hands-free</source>
@@ -857,8 +873,16 @@ they're spelled right in every dictation.</source>
         <translation>Готов — удерживайте комбинацию Jot, чтобы диктовать</translation>
     </message>
     <message>
+        <source>Ready — press %1 or %2 to dictate</source>
+        <translation>Готов — нажмите %1 или %2 для диктовки</translation>
+    </message>
+    <message>
         <source>Ready — hold %1 or %2 to dictate</source>
         <translation>Готов — удерживайте %1 или %2 для диктовки</translation>
+    </message>
+    <message>
+        <source>Ready — press %1 to dictate</source>
+        <translation>Готов — нажмите %1 для диктовки</translation>
     </message>
     <message>
         <source>Ready — hold %1 to dictate</source>

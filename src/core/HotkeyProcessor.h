@@ -35,9 +35,10 @@ public:
     enum class Phase { Idle, Pressed, PendingSecondTap, Locked };
 
     Effects handle(Event event, double now);
-    void reset() { m_phase = Phase::Idle; m_swallowNextUp = false; }
+    void reset() { m_phase = Phase::Idle; m_swallowNextUp = false; m_keyPhysicallyDown = false; }
 
     bool doubleTapLockEnabled = false;
+    bool toggleModeEnabled = false;
     bool isKeyHeld() const { return m_phase == Phase::Pressed; }
     bool isSessionActive() const { return m_phase != Phase::Idle; }
     Phase phase() const { return m_phase; }
@@ -47,6 +48,7 @@ private:
     double m_downAt = 0;
     double m_sessionStartAt = 0;
     bool m_swallowNextUp = false;
+    bool m_keyPhysicallyDown = false;
 };
 
 } // namespace jot

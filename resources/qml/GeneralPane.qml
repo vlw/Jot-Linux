@@ -46,8 +46,12 @@ PaneScroll {
     }
 
     JSection {
+        id: hotkeySection
         theme: pane.theme
-        footer: qsTr("Hold to talk. Tap Space while holding to go hands-free. Esc cancels.")
+        readonly property bool toggleMode: (pane.r, jot.setting("hotkeyMode") === "toggle")
+        footer: toggleMode
+            ? qsTr("Press once to start recording, press again to finish. Esc cancels.")
+            : qsTr("Hold to talk. Tap Space while holding to go hands-free. Esc cancels.")
         JRow {
             theme: pane.theme
             label: qsTr("Dictation key")
@@ -94,6 +98,20 @@ PaneScroll {
         }
         JRow {
             theme: pane.theme
+            label: qsTr("Key mode")
+            JPicker {
+                theme: pane.theme
+                options: [
+                    { text: qsTr("Hold to talk"), value: "hold" },
+                    { text: qsTr("Press to start, press to stop"), value: "toggle" },
+                ]
+                current: (pane.r, jot.setting("hotkeyMode"))
+                onPicked: v => jot.setSetting("hotkeyMode", v)
+            }
+        }
+        JRow {
+            theme: pane.theme
+            visible: !hotkeySection.toggleMode
             label: qsTr("Double-tap to lock hands-free")
             JSwitch {
                 theme: pane.theme
