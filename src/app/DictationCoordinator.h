@@ -48,6 +48,7 @@ public:
 
     static constexpr float silencePeakThreshold = 0.06f;
     static constexpr double minimumSendableDuration = 0.4;
+    static constexpr int releaseTailMs = 300;
     /// Budget for one transcription: the setting, plus 1 s per 10 s of audio beyond 30 s.
     static double transcriptionBudget(double audioSeconds);
     static constexpr double blipHoldThreshold = 0.8;
@@ -61,6 +62,8 @@ public:
 signals:
     void stateChanged(const jot::DictationState &state, const jot::DictationState &previous);
     void micLevelChanged(float level);
+    void micStatusChanged(const QString &status);
+    void captureStopped();
     void coachingHintChanged(const QString &hint);
 
 private:
@@ -71,12 +74,14 @@ private:
         DictationContext context;
         SessionMeta meta;
         float peakLevel = 1.0f;
+        double releaseTailSeconds = 0.0;
+        double spokenSeconds() const { return std::max(0.0, meta.audioDurationSeconds.value_or(0.0) - releaseTailSeconds); }
     };
 
     bool beginSession();
     void startCapture(const QUuid &sessionID);
     void finalizeSession();
-    void completeFinalize(const QUuid &sessionID, const AudioCaptureResult &result);
+    void completeFinalize(const QUuid &sessionID, const AudioCaptureResult &result, const QDateTime &releasedAt);
     void completeTranscription(const QUuid &sessionID, const TranscriptionResult &outcome, qint64 startedAtMs);
     void failTranscription(const QUuid &sessionID, const TranscriptionError &error);
     void cancelSession(const QString &hint);
@@ -89,12 +94,16 @@ private:
     void setSession(std::optional<Session> s);
     void stopCapTimers();
     void startCapTimers();
+    void stopMicStatusTimers();
+    void setMicStatus(const QString &status);
     void setHint(const QString &h);
     bool apply(const DictationEvent &event);
     void updateMeta(const std::function<void(SessionMeta &)> &mutate);
 
     DictationState m_state;
     float m_micLevel = 0;
+    bool m_micLive = false;
+    QString m_micStatus;
     QString m_lastResult;
     QString m_coachingHint;
     SilenceReason m_lastSilenceReason = SilenceReason::NoSpeech;
@@ -102,6 +111,7 @@ private:
 
     std::optional<Session> m_session;
     QPointer<AudioCapture> m_capture;
+    QPointer<AudioCapture> m_stoppingCapture;
     QPointer<LiveTranscriber> m_live;
     struct SinkHolder {
         QMutex lock;
@@ -119,6 +129,8 @@ private:
     CancelToken m_inFlight;
     QTimer m_capWarn;
     QTimer m_capStop;
+    QTimer m_micWakeTimer;
+    QTimer m_micSilentTimer;
     QTimer m_budget;
     QUuid m_budgetSession;
 };

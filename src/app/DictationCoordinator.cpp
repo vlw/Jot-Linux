@@ -53,6 +53,30 @@ DictationCoordinator::DictationCoordinator(QObject *parent)
         qCInfo(lcSession) << "recording cap reached — finalizing";
         finalizeSession();
     });
+    m_micWakeTimer.setSingleShot(true);
+    connect(&m_micWakeTimer, &QTimer::timeout, this, [this] {
+        if (!m_micLive && (m_state.kind == SK::Warming || m_state.kind == SK::Recording))
+            setMicStatus(QCoreApplication::translate("Jot", "Starting mic…"));
+    });
+    m_micSilentTimer.setSingleShot(true);
+    connect(&m_micSilentTimer, &QTimer::timeout, this, [this] {
+        if (!m_micLive && (m_state.kind == SK::Warming || m_state.kind == SK::Recording))
+            setMicStatus(QCoreApplication::translate("Jot", "No sound from mic"));
+    });
+}
+
+void DictationCoordinator::stopMicStatusTimers()
+{
+    m_micWakeTimer.stop();
+    m_micSilentTimer.stop();
+    setMicStatus({});
+}
+
+void DictationCoordinator::setMicStatus(const QString &status)
+{
+    if (m_micStatus == status) return;
+    m_micStatus = status;
+    emit micStatusChanged(status);
 }
 
 void DictationCoordinator::setHint(const QString &h)
@@ -155,6 +179,10 @@ bool DictationCoordinator::beginSession()
 
     m_noiseFloor = NoiseFloorEstimator();
     m_noiseHandlingActive = Settings::instance().experimentalNoiseHandling();
+    m_micLive = false;
+    stopMicStatusTimers();
+    m_micWakeTimer.start(350);
+    m_micSilentTimer.start(2000);
 
     auto *capture = new AudioCapture(this);
     m_capture = capture;
@@ -163,6 +191,11 @@ bool DictationCoordinator::beginSession()
         m_micLevel = level;
         m_noiseFloor.ingest(level);
         emit micLevelChanged(level);
+    });
+    connect(capture, &AudioCapture::micLive, this, [this, id] {
+        if (!m_session || m_session->id != id) return;
+        m_micLive = true;
+        stopMicStatusTimers();
     });
     connect(capture, &AudioCapture::writeFailure, this, [this, id] {
         if (m_session && m_session->id == id) handleWriteFailure();
@@ -207,6 +240,7 @@ void DictationCoordinator::startCapture(const QUuid &sessionID)
     const auto err = m_capture->start(FileLayout::audioFile(m_session->folder), sink);
     if (err != AudioCapture::StartError::None) {
         qCWarning(lcSession) << "audio engine failed to start";
+        stopMicStatusTimers();
         const DictationFailure failure = err == AudioCapture::StartError::NoInputDevice ? DictationFailure::NoMicrophone
                                                                                         : DictationFailure::Audio;
         apply(DictationEvent::fail(EK::EngineFailed, failure));
@@ -258,30 +292,37 @@ void DictationCoordinator::finalizeSession()
     if (!m_session) return;
     if (!apply(DictationEvent::of(EK::Finalize))) return;
     stopCapTimers();
+    stopMicStatusTimers();
     QPointer<AudioCapture> engine = m_capture;
     m_capture = nullptr;
+    m_stoppingCapture = engine;
     m_micLevel = 0;
     emit micLevelChanged(0);
     const QUuid id = m_session->id;
+    const QDateTime releasedAt = QDateTime::currentDateTime();
     m_finalizing = true;
-    auto done = [this, id, engine](const AudioCaptureResult &result) {
+    auto done = [this, id, engine, releasedAt](const AudioCaptureResult &result) {
         m_finalizing = false;
+        if (m_stoppingCapture == engine) m_stoppingCapture = nullptr;
         if (engine) engine->deleteLater();
         if (m_onFinalized) {
             auto cb = std::exchange(m_onFinalized, nullptr);
             cb(result);
+            return;
         }
-        completeFinalize(id, result);
+        if (m_session && m_session->id == id) emit captureStopped();
+        completeFinalize(id, result, releasedAt);
     };
-    if (engine) engine->stop(done);
-    else done(AudioCaptureResult{0, 0, {}, 0, false});
+    if (engine) engine->stop(done, releaseTailMs);
+    else done(AudioCaptureResult{0, 0, 0, {}, 0, false});
 }
 
-void DictationCoordinator::completeFinalize(const QUuid &sessionID, const AudioCaptureResult &result)
+void DictationCoordinator::completeFinalize(const QUuid &sessionID, const AudioCaptureResult &result,
+                                            const QDateTime &releasedAt)
 {
     if (!m_session || m_session->id != sessionID) return;
     Session &session = *m_session;
-    const double heldFor = session.startedAt.msecsTo(QDateTime::currentDateTime()) / 1000.0;
+    const double heldFor = session.startedAt.msecsTo(releasedAt) / 1000.0;
     if (result.framesWritten <= 0) {
         if (heldFor < blipHoldThreshold) {
             m_lastSilenceReason = SilenceReason::NoSpeech;
@@ -294,6 +335,7 @@ void DictationCoordinator::completeFinalize(const QUuid &sessionID, const AudioC
         return;
     }
     session.peakLevel = result.peakLevel;
+    session.releaseTailSeconds = result.tailSeconds;
     const auto roomFloor = m_noiseFloor.floorDB();
     const std::optional<double> speechPeak = roomFloor ? std::optional<double>(m_noiseFloor.peakDB()) : std::nullopt;
     const auto separation = m_noiseFloor.measuredSNR();
@@ -307,7 +349,8 @@ void DictationCoordinator::completeFinalize(const QUuid &sessionID, const AudioC
     if (roomFloor && speechPeak && separation)
         qCInfo(lcSession) << "room" << *roomFloor << "dBFS, speech" << *speechPeak << "dBFS, separation" << *separation << "dB";
 
-    if (result.durationSeconds < std::max(minimumSendableDuration, Settings::instance().minimumRecordingSeconds())) {
+    const double spokenDuration = std::max(0.0, result.durationSeconds - result.tailSeconds);
+    if (spokenDuration < std::max(minimumSendableDuration, Settings::instance().minimumRecordingSeconds())) {
         // An accidental press: never worth an API round trip.
         m_lastSilenceReason = SilenceReason::TooShort;
         apply(DictationEvent::of(EK::SilenceOnly));
@@ -418,7 +461,7 @@ void DictationCoordinator::failTranscription(const QUuid &sessionID, const Trans
     m_budget.stop();
     if (error.kind == TranscriptionErrorKind::EmptyTranscript) {
         const float peak = m_session->peakLevel;
-        const double duration = m_session->meta.audioDurationSeconds.value_or(0);
+        const double duration = m_session->spokenSeconds();
         if (peak < silencePeakThreshold || duration < 0.6) {
             m_lastSilenceReason = SilenceReason::NoSpeech;
             apply(DictationEvent::of(EK::SilenceOnly));
@@ -476,6 +519,7 @@ void DictationCoordinator::cancelSession(const QString &hint)
     m_micLevel = 0;
     emit micLevelChanged(0);
     stopCapTimers();
+    stopMicStatusTimers();
     setHint(hint);
     if (!m_session) return;
     const Session cancelled = *m_session;
@@ -487,13 +531,14 @@ void DictationCoordinator::cancelSession(const QString &hint)
         engine->stop([this, cancelled, afterRecording, engine](AudioCaptureResult r) {
             if (engine) engine->deleteLater();
             completeCancel(cancelled, r.durationSeconds, afterRecording);
-        });
+        }, 0);
         return;
     }
     if (m_finalizing) {
         m_onFinalized = [this, cancelled, afterRecording](const AudioCaptureResult &r) {
             completeCancel(cancelled, r.durationSeconds, afterRecording);
         };
+        if (m_stoppingCapture) m_stoppingCapture->stopNow();
         return;
     }
     completeCancel(cancelled, std::nullopt, afterRecording);

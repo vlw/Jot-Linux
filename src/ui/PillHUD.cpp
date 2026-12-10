@@ -32,6 +32,7 @@ QString PillModel::state() const
 void PillModel::set(State s)
 {
     m_state = s;
+    if (s != State::Listening) m_micStatus.clear();
     ++m_serial;
     emit changed();
 }

@@ -109,4 +109,33 @@ private:
     double m_peakDB = AudioLevelCurve::floorDBFS;
 };
 
+/// Decides when a starting microphone really hears, measured in captured audio
+/// rather than wall-clock time. Waking Bluetooth/USB mics emit digital zeros
+/// (or a short click followed by zeros); live means unbroken non-zero sound.
+class LiveSoundDetector {
+public:
+    static constexpr double digitalSilenceDBFS = -110.0;
+    static constexpr double unbrokenSoundSeconds = 0.08;
+
+    bool ingest(float rms, double seconds)
+    {
+        if (m_live) return true;
+        if (rms <= 0.0f || 20.0 * std::log10(double(rms)) <= digitalSilenceDBFS) {
+            m_soundSeconds = 0.0;
+            return false;
+        }
+        m_soundSeconds += seconds;
+        if (m_soundSeconds >= unbrokenSoundSeconds) {
+            m_live = true;
+            return true;
+        }
+        return false;
+    }
+    bool isLive() const { return m_live; }
+
+private:
+    double m_soundSeconds = 0.0;
+    bool m_live = false;
+};
+
 } // namespace jot

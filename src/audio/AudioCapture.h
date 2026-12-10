@@ -13,12 +13,14 @@
 class QAudioSource;
 class QIODevice;
 class QMediaDevices;
+class QTimer;
 
 namespace jot {
 
 struct AudioCaptureResult {
     qint64 framesWritten = 0;
     double durationSeconds = 0;
+    double tailSeconds = 0;
     QList<double> gapMarkers;
     float peakLevel = 1.0f;
     bool peakIsTrustworthy = true;
@@ -69,20 +71,27 @@ public:
     enum class StartError { None, NoInputDevice, Failed };
     /// Opens the device and starts writing the WAV. Blocks only for the device open.
     StartError start(const QString &wavPath, std::function<void(const QByteArray &)> pcmSink = {});
-    /// Captures a short tail, closes the file and reports what was written.
-    void stop(std::function<void(AudioCaptureResult)> cb);
+    /// Captures an optional tail (tailMs), closes the file and reports what was written.
+    void stop(std::function<void(AudioCaptureResult)> cb, int tailMs = 0);
+    /// Immediately cuts any pending tail timer and finishes capture now.
+    void stopNow();
     bool isRunning() const { return m_running; }
 
 signals:
     void level(float level);
+    void micLive();
     void deviceChange(const QString &message);
     void writeFailure();
     void engineDied(const QString &message);
     void captureActivityChanged(bool active);
 
 private:
+    void finishNow();
     QThread m_thread;
     CaptureWorker *m_worker = nullptr;
+    QTimer *m_tailTimer = nullptr;
+    std::function<void(AudioCaptureResult)> m_stopCb;
+    qint64 m_tailStartedMs = 0;
     bool m_running = false;
     bool m_stopping = false;
 };

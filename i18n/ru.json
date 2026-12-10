@@ -413,5 +413,7 @@
   "gemini-3.8-flash — default (~3 s)": "gemini-3.8-flash — по умолчанию (~3 с)",
   "gemini-4-hydrogen — Gemini 4, audio + reasoning": "gemini-4-hydrogen — Gemini 4, аудио + рассуждения",
   "gemini-3.5-flash-lite — faster and cheaper": "gemini-3.5-flash-lite — быстрее и дешевле",
-  "%1 — set in Advanced": "%1 — задано в «Дополнительно»"
+  "%1 — set in Advanced": "%1 — задано в «Дополнительно»",
+  "Starting mic…": "Включаю микрофон…",
+  "No sound from mic": "Нет звука с микрофона"
 }

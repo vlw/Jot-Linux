@@ -129,6 +129,8 @@ void DictationController::start()
 
     connect(m_coordinator, &DictationCoordinator::stateChanged, this, &DictationController::transition);
     connect(m_coordinator, &DictationCoordinator::micLevelChanged, m_pill, &PillModel::setLevel);
+    connect(m_coordinator, &DictationCoordinator::micStatusChanged, m_pill, &PillModel::setMicStatus);
+    connect(m_coordinator, &DictationCoordinator::captureStopped, this, [] { Earcons::instance().play(Sound::Stop); });
     connect(m_coordinator, &DictationCoordinator::coachingHintChanged, this, [this](const QString &hint) {
         if (hint.isEmpty()) return;
         const auto st = m_coordinator->state();
@@ -310,7 +312,6 @@ void DictationController::transition(const DictationState &state, const Dictatio
         m_tray->setVisual(TV::Listening);
         break;
     case SK::Finalizing:
-        Earcons::instance().play(Sound::Stop);
         m_elapsedTimer.stop();
         m_pill->setProcessing();
         m_slowTimer.start(3000);

@@ -141,6 +141,22 @@ private slots:
         QCOMPARE(TimeoutPolicy::cleanupDeadline(120.0), 21.0);
         QCOMPARE(TimeoutPolicy::cleanupDeadline(600.0), 30.0);
     }
+
+    void liveSoundDetectorIgnoresSilenceAndShortBurst()
+    {
+        LiveSoundDetector d;
+        // Digital silence never triggers live
+        for (int i = 0; i < 20; ++i) QVERIFY(!d.ingest(0.0f, 0.04));
+        // Short 40 ms burst followed by silence resets the counter
+        QVERIFY(!d.ingest(0.01f, 0.04));
+        QVERIFY(!d.ingest(0.0f, 0.04));
+        // 80 ms unbroken quiet room noise (-80 dBFS = 0.0001) triggers live
+        QVERIFY(!d.ingest(0.0001f, 0.04));
+        QVERIFY(d.ingest(0.0001f, 0.04));
+        QVERIFY(d.isLive());
+        // Stays live once triggered
+        QVERIFY(d.ingest(0.0f, 0.04));
+    }
 };
 
 QTEST_MAIN(CoreTests)

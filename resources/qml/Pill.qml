@@ -73,7 +73,10 @@ Item {
         width: {
             switch (capsule.contentState) {
             case "idleDot": return 116
-            case "listening": return pill.locked ? 268 : 200
+            case "listening":
+                if (pill.micStatus !== "")
+                    return Math.max(pill.locked ? 268 : 200, Math.round(micStatusText.implicitWidth) + (pill.locked ? 136 : 48))
+                return pill.locked ? 268 : 200
             case "processing": return pill.slow ? 264 : 176
             case "success": return 48
             case "notice": return noticeText.width + 40
@@ -165,9 +168,18 @@ Item {
                 anchors.verticalCenter: parent.verticalCenter
             }
             Waveform {
+                visible: pill.micStatus === ""
                 theme: root.th
                 level: pill.level
                 processing: false
+                anchors.verticalCenter: parent.verticalCenter
+            }
+            Text {
+                id: micStatusText
+                visible: pill.micStatus !== ""
+                text: pill.micStatus
+                color: theme.inkVariant
+                font: theme.label
                 anchors.verticalCenter: parent.verticalCenter
             }
             Rectangle {

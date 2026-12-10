@@ -965,6 +965,14 @@ they're spelled right in every dictation.</source>
         <translation>Осталась минута — лимит 10 минут</translation>
     </message>
     <message>
+        <source>Starting mic…</source>
+        <translation>Включаю микрофон…</translation>
+    </message>
+    <message>
+        <source>No sound from mic</source>
+        <translation>Нет звука с микрофона</translation>
+    </message>
+    <message>
         <source>%1 — dictating what was captured</source>
         <translation>%1 — распознаю то, что успел записать</translation>
     </message>

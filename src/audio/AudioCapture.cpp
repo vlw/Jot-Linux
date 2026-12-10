@@ -7,6 +7,7 @@
 #include <QCoreApplication>
 #include <QAudioFormat>
 #include <QAudioSource>
+#include <QDateTime>
 #include <QLoggingCategory>
 #include <QMediaDevices>
 #include <QProcess>
@@ -189,6 +190,8 @@ public:
     int samplesSinceLevel = 0;
     float peak = 0;
     bool metered = false;
+    LiveSoundDetector soundDetector;
+    bool emittedLive = false;
     int writeFailures = 0;
     qint64 lastHeaderPatchFrames = 0;
     bool stopped = false;
@@ -198,6 +201,7 @@ public:
 
 signals:
     void level(float);
+    void micLive();
     void writeFailure();
     void engineDied(const QString &message);
 
@@ -291,6 +295,10 @@ public slots:
         }
         if (n == 0) return;
         const float rms = float(std::sqrt(sum / double(n)));
+        if (!emittedLive && soundDetector.ingest(rms, double(n) / FileLayout::sampleRate)) {
+            emittedLive = true;
+            emit micLive();
+        }
         levelAccumulator += rms;
         ++levelCount;
         samplesSinceLevel += int(n);
@@ -367,12 +375,16 @@ public slots:
 
 AudioCapture::AudioCapture(QObject *parent)
     : QObject(parent)
+    , m_tailTimer(new QTimer(this))
 {
+    m_tailTimer->setSingleShot(true);
+    connect(m_tailTimer, &QTimer::timeout, this, &AudioCapture::finishNow);
     m_thread.setObjectName("jot-capture");
     m_worker = new CaptureWorker;
     m_worker->moveToThread(&m_thread);
     connect(&m_thread, &QThread::finished, m_worker, &QObject::deleteLater);
     connect(m_worker, &CaptureWorker::level, this, &AudioCapture::level);
+    connect(m_worker, &CaptureWorker::micLive, this, &AudioCapture::micLive);
     connect(m_worker, &CaptureWorker::writeFailure, this, &AudioCapture::writeFailure);
     connect(m_worker, &CaptureWorker::engineDied, this, &AudioCapture::engineDied);
     m_thread.start(QThread::TimeCriticalPriority);
@@ -380,8 +392,10 @@ AudioCapture::AudioCapture(QObject *parent)
 
 AudioCapture::~AudioCapture()
 {
-    if (m_running && !m_stopping) {
+    m_tailTimer->stop();
+    if (m_running) {
         QMetaObject::invokeMethod(m_worker, [w = m_worker] { w->finish(); }, Qt::BlockingQueuedConnection);
+        m_running = false;
         emit captureActivityChanged(false);
     }
     m_thread.quit();
@@ -401,22 +415,45 @@ AudioCapture::StartError AudioCapture::start(const QString &wavPath, std::functi
     return StartError::None;
 }
 
-void AudioCapture::stop(std::function<void(AudioCaptureResult)> cb)
+void AudioCapture::stop(std::function<void(AudioCaptureResult)> cb, int tailMs)
 {
     if (!m_running || m_stopping) {
-        cb(AudioCaptureResult{0, 0, {}, 0, false});
+        cb(AudioCaptureResult{0, 0, 0, {}, 0, false});
         return;
     }
     m_stopping = true;
-    // Capture one short tail past the release: the device delivers audio in
-    // chunks, and tearing down at once threw away the end of the last word.
-    QTimer::singleShot(120, this, [this, cb] {
-        AudioCaptureResult result;
-        QMetaObject::invokeMethod(m_worker, [&] { result = m_worker->finish(); }, Qt::BlockingQueuedConnection);
-        m_running = false;
-        emit captureActivityChanged(false);
+    m_stopCb = std::move(cb);
+    if (tailMs <= 0) {
+        m_tailStartedMs = 0;
+        finishNow();
+        return;
+    }
+    // Capture a short tail past key release so the end of the last word is not clipped.
+    m_tailStartedMs = QDateTime::currentMSecsSinceEpoch();
+    m_tailTimer->start(tailMs);
+}
+
+void AudioCapture::stopNow()
+{
+    if (!m_stopping || !m_tailTimer->isActive()) return;
+    m_tailTimer->stop();
+    finishNow();
+}
+
+void AudioCapture::finishNow()
+{
+    const double tailSeconds = m_tailStartedMs > 0
+        ? std::max(0.0, (QDateTime::currentMSecsSinceEpoch() - m_tailStartedMs) / 1000.0)
+        : 0.0;
+    AudioCaptureResult result;
+    QMetaObject::invokeMethod(m_worker, [&] { result = m_worker->finish(); }, Qt::BlockingQueuedConnection);
+    result.tailSeconds = tailSeconds;
+    m_running = false;
+    emit captureActivityChanged(false);
+    if (m_stopCb) {
+        auto cb = std::exchange(m_stopCb, nullptr);
         cb(result);
-    });
+    }
 }
 
 } // namespace jot

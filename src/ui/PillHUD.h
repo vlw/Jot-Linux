@@ -20,6 +20,7 @@ class PillModel : public QObject {
     Q_PROPERTY(bool slow READ slow NOTIFY changed)
     Q_PROPERTY(int words READ words NOTIFY changed)
     Q_PROPERTY(QString message READ message NOTIFY changed)
+    Q_PROPERTY(QString micStatus READ micStatus NOTIFY changed)
     Q_PROPERTY(int serial READ serial NOTIFY changed)
 public:
     enum class State { Hidden, IdleDot, Listening, Processing, Success, Notice, Error };
@@ -33,6 +34,7 @@ public:
     bool slow() const { return m_slow; }
     int words() const { return m_words; }
     QString message() const { return m_message; }
+    QString micStatus() const { return m_micStatus; }
     int serial() const { return m_serial; }
 
     void setIdle(bool showIdleIndicator);
@@ -41,6 +43,7 @@ public:
     void setSuccess(int words);
     void setNotice(const QString &m);
     void setError(const QString &m);
+    void setMicStatus(const QString &s) { if (s != m_micStatus) { m_micStatus = s; ++m_serial; emit changed(); } }
     void setLevel(float l) { if (l != m_level) { m_level = l; emit levelChanged(); } }
     void setElapsed(int s) { if (s != m_elapsed) { m_elapsed = s; emit elapsedChanged(); } }
     void setSlow(bool s) { if (s != m_slow) { m_slow = s; ++m_serial; emit changed(); } }
@@ -69,6 +72,7 @@ private:
     bool m_slow = false;
     int m_words = -1;
     QString m_message;
+    QString m_micStatus;
     int m_serial = 0;
 };
 
