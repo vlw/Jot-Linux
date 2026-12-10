@@ -7,6 +7,8 @@
 #include "../core/TextPipeline.h"
 #include "../net/Cancel.h"
 #include <QCoreApplication>
+#include <QHash>
+#include <QList>
 #include <QMutex>
 #include <QObject>
 #include <QPointer>
@@ -25,6 +27,7 @@ class DictationCoordinator : public QObject {
     Q_OBJECT
 public:
     explicit DictationCoordinator(QObject *parent = nullptr);
+    ~DictationCoordinator() override;
 
     DictationState state() const { return m_state; }
     float micLevel() const { return m_micLevel; }
@@ -33,6 +36,8 @@ public:
     SilenceReason lastSilenceReason() const { return m_lastSilenceReason; }
     TranscriptionProvider lastTranscriptionProvider() const { return m_lastProvider; }
     QString activeSessionFolder() const { return m_session ? m_session->folder : QString(); }
+    /// Current recording/in-flight folder plus every detached background session folder.
+    QStringList activeSessionFolders() const;
 
     void clearLastResult() { m_lastResult.clear(); }
     void noteLastResult(const QString &t) { m_lastResult = t; }
@@ -61,6 +66,7 @@ public:
 
 signals:
     void stateChanged(const jot::DictationState &state, const jot::DictationState &previous);
+    void detachedSessionEnded(const jot::DictationState &outcome, jot::TranscriptionProvider provider);
     void micLevelChanged(float level);
     void micStatusChanged(const QString &status);
     void captureStopped();
@@ -78,11 +84,27 @@ private:
         double spokenSeconds() const { return std::max(0.0, meta.audioDurationSeconds.value_or(0.0) - releaseTailSeconds); }
     };
 
+    struct DetachedJob {
+        Session session;
+        QPointer<LiveTranscriber> live;
+        CancelToken token;
+        QPointer<QTimer> budgetTimer;
+        NoiseFloorEstimator noiseFloor;
+        bool noiseHandlingActive = false;
+    };
+
+    struct PendingInsert {
+        TranscriptionResult outcome;
+        qint64 startedAtMs = 0;
+    };
+
     bool beginSession();
+    void detachCurrentSession();
     void startCapture(const QUuid &sessionID);
     void finalizeSession();
     void completeFinalize(const QUuid &sessionID, const AudioCaptureResult &result, const QDateTime &releasedAt);
     void completeTranscription(const QUuid &sessionID, const TranscriptionResult &outcome, qint64 startedAtMs);
+    void flushInsertions();
     void failTranscription(const QUuid &sessionID, const TranscriptionError &error);
     void cancelSession(const QString &hint);
     void completeCancel(const Session &cancelled, std::optional<double> duration, bool afterRecording);
@@ -90,14 +112,19 @@ private:
     void handleAccidentalChord();
     void handleWriteFailure();
     void handleEngineDeath(const QString &message);
-    void discardSessionArtifacts();
+    void discardSessionArtifacts(const QUuid &sessionID);
     void setSession(std::optional<Session> s);
+    bool isCurrent(const QUuid &id) const { return m_session && m_session->id == id; }
+    Session *sessionFor(const QUuid &id);
+    void endSession(const QUuid &id, const DictationEvent &event,
+                    std::optional<SilenceReason> silence = std::nullopt, bool discard = false);
     void stopCapTimers();
     void startCapTimers();
     void stopMicStatusTimers();
     void setMicStatus(const QString &status);
     void setHint(const QString &h);
     bool apply(const DictationEvent &event);
+    void updateMeta(const QUuid &id, const std::function<void(SessionMeta &)> &mutate);
     void updateMeta(const std::function<void(SessionMeta &)> &mutate);
 
     DictationState m_state;
@@ -133,6 +160,10 @@ private:
     QTimer m_micSilentTimer;
     QTimer m_budget;
     QUuid m_budgetSession;
+    QHash<QUuid, DetachedJob> m_detached;
+    QList<QUuid> m_order;
+    QHash<QUuid, PendingInsert> m_readyToInsert;
+    bool m_insertingNow = false;
 };
 
 } // namespace jot

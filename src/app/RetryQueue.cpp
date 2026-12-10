@@ -256,13 +256,17 @@ void RecoveryScanner::scanAndRecover(const QDateTime &cutoff, std::function<void
 
 // ================================================================ Retention
 
-int RetentionPolicy::purgeExpiredTranscripts(HistoryStore *store, int hours, const QString &activeFolder)
+int RetentionPolicy::purgeExpiredTranscripts(HistoryStore *store, int hours, const QStringList &activeFolders)
 {
     if (hours <= 0 || !store) return 0;
+    QSet<QString> active;
+    for (const QString &f : activeFolders) {
+        if (!f.isEmpty()) active.insert(QDir(f).canonicalPath());
+    }
     const QDateTime cutoff = QDateTime::currentDateTime().addSecs(-qint64(hours) * 3600);
     int removed = 0;
     for (const auto &r : store->recordsStartedBefore(cutoff)) {
-        if (!activeFolder.isEmpty() && QDir(r.folder).canonicalPath() == QDir(activeFolder).canonicalPath()) continue;
+        if (active.contains(QDir(r.folder).canonicalPath())) continue;
         store->remove(r.id, true);
         ++removed;
     }

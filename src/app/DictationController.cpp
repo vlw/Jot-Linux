@@ -147,6 +147,14 @@ void DictationController::start()
     });
 
     connect(m_coordinator, &DictationCoordinator::stateChanged, this, &DictationController::transition);
+    connect(m_coordinator, &DictationCoordinator::detachedSessionEnded, this,
+            [this](const DictationState &outcome, TranscriptionProvider provider) {
+        if (outcome.kind == SK::Failed) {
+            showBackgroundNotice(copyFor(outcome.failure, provider), 6.0, int(Sound::Error));
+        } else if (outcome.kind == SK::Done && outcome.outcome == DictationOutcome::QueuedForRetry) {
+            showBackgroundNotice(QCoreApplication::translate("Jot", "You're offline — saved to History"), 4.0);
+        }
+    });
     connect(m_coordinator, &DictationCoordinator::micLevelChanged, m_pill, &PillModel::setLevel);
     connect(m_coordinator, &DictationCoordinator::micStatusChanged, m_pill, &PillModel::setMicStatus);
     connect(m_coordinator, &DictationCoordinator::captureStopped, this, [] { Earcons::instance().play(Sound::Stop); });
@@ -317,6 +325,8 @@ void DictationController::transition(const DictationState &state, const Dictatio
         m_tray->setVisual(TV::Idle);
         break;
     case SK::Warming:
+        m_slowTimer.stop();
+        m_pill->setSlow(false);
         m_sessionClock.start();
         Earcons::instance().play(Sound::Start);
         m_hud->repositionToActiveScreen();
@@ -410,9 +420,9 @@ void DictationController::handleOutcome(DictationOutcome outcome)
     }
 }
 
-QString DictationController::copyFor(DictationFailure failure) const
+QString DictationController::copyFor(DictationFailure failure, std::optional<TranscriptionProvider> explicitProvider) const
 {
-    const auto provider = m_coordinator->lastTranscriptionProvider();
+    const auto provider = explicitProvider.value_or(m_coordinator->lastTranscriptionProvider());
     const QString name = providerName(provider);
     switch (failure) {
     case DictationFailure::Network: return QCoreApplication::translate("Jot", "Couldn't reach %1 — saved to History").arg(name);
@@ -590,7 +600,7 @@ void DictationController::purgeRetention()
 {
     RetentionPolicy::purgeExpiredAudio(Settings::instance().audioRetentionDays());
     RetentionPolicy::purgeExpiredTranscripts(m_history, Settings::instance().transcriptRetentionHours(),
-                                             m_coordinator->activeSessionFolder());
+                                             m_coordinator->activeSessionFolders());
 }
 
 void DictationController::onPrepareForSleep(bool sleeping)

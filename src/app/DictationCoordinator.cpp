@@ -66,6 +66,26 @@ DictationCoordinator::DictationCoordinator(QObject *parent)
     });
 }
 
+DictationCoordinator::~DictationCoordinator()
+{
+    for (auto &job : m_detached) {
+        if (job.budgetTimer) job.budgetTimer->stop();
+        if (job.token) job.token->cancel();
+        if (job.live) job.live->abort();
+    }
+    m_detached.clear();
+}
+
+QStringList DictationCoordinator::activeSessionFolders() const
+{
+    QStringList out;
+    if (m_session && !m_session->folder.isEmpty()) out << m_session->folder;
+    for (const auto &job : m_detached) {
+        if (!job.session.folder.isEmpty()) out << job.session.folder;
+    }
+    return out;
+}
+
 void DictationCoordinator::stopMicStatusTimers()
 {
     m_micWakeTimer.stop();
@@ -149,9 +169,15 @@ void DictationCoordinator::setSession(std::optional<Session> s)
 
 bool DictationCoordinator::beginSession()
 {
-    if (!(m_state.kind == SK::Idle || m_state.isTerminal())) {
+    if (!(m_state.kind == SK::Idle || m_state.isTerminal() || m_state.isInFlight())) {
         qCInfo(lcSession) << "begin ignored: session already active (" << m_state.debugName() << ")";
         return false;
+    }
+    if (m_state.isInFlight()) {
+        // If the previous dictation is still in its 0.3 s release tail, close the mic
+        // synchronously now so it finishes into Transcribing (or discards) before we open the mic again.
+        if (m_finalizing && m_stoppingCapture) m_stoppingCapture->stopNow();
+        if (m_session && m_state.isInFlight()) detachCurrentSession();
     }
     // Linux has no system-wide secure input; password fields are not detectable on Wayland.
     m_state = DictationState::idle();
@@ -212,6 +238,50 @@ bool DictationCoordinator::beginSession()
     return true;
 }
 
+void DictationCoordinator::detachCurrentSession()
+{
+    if (!m_session) return;
+    const QUuid id = m_session->id;
+    DetachedJob job;
+    job.session = *m_session;
+    job.live = m_live;
+    job.token = m_inFlight;
+    job.noiseFloor = m_noiseFloor;
+    job.noiseHandlingActive = m_noiseHandlingActive;
+
+    const int remainingMs = m_budget.isActive() ? m_budget.remainingTime() : -1;
+    m_budget.stop();
+    if (remainingMs >= 0 && m_budgetSession == id) {
+        auto *timer = new QTimer(this);
+        timer->setSingleShot(true);
+        connect(timer, &QTimer::timeout, this, [this, id] {
+            auto it = m_detached.find(id);
+            if (it == m_detached.end()) return;
+            if (it->token && it->token->inCleanup) return;
+            qCWarning(lcSession) << "background transcription budget exceeded — giving up, audio kept in History";
+            if (it->token) it->token->cancel();
+            failTranscription(id, TranscriptionError::make(TranscriptionErrorKind::Timeout, "budget"));
+        });
+        timer->start(std::max(100, remainingMs));
+        job.budgetTimer = timer;
+    }
+
+    m_detached.insert(id, std::move(job));
+
+    // Detach ownership WITHOUT aborting the live socket or cancelling the token.
+    if (m_sinkHolder) {
+        QMutexLocker l(&m_sinkHolder->lock);
+        m_sinkHolder->target = nullptr;
+    }
+    m_sinkHolder.reset();
+    m_live = nullptr;
+    m_liveActiveForSession = false;
+    m_inFlight.reset();
+    m_lastInterim.clear();
+    m_session.reset();
+    qCInfo(lcSession) << "previous dictation continues in the background";
+}
+
 void DictationCoordinator::startCapture(const QUuid &sessionID)
 {
     if (!m_session || m_session->id != sessionID || !m_capture || m_state.kind != SK::Warming) {
@@ -247,7 +317,7 @@ void DictationCoordinator::startCapture(const QUuid &sessionID)
         apply(DictationEvent::fail(EK::EngineFailed, failure));
         if (m_capture) m_capture->deleteLater();
         m_capture = nullptr;
-        discardSessionArtifacts();
+        discardSessionArtifacts(sessionID);
         setSession(std::nullopt);
         return;
     }
@@ -326,13 +396,10 @@ void DictationCoordinator::completeFinalize(const QUuid &sessionID, const AudioC
     const double heldFor = session.startedAt.msecsTo(releasedAt) / 1000.0;
     if (result.framesWritten <= 0) {
         if (heldFor < blipHoldThreshold) {
-            m_lastSilenceReason = SilenceReason::NoSpeech;
-            apply(DictationEvent::of(EK::SilenceOnly));
+            endSession(sessionID, DictationEvent::of(EK::SilenceOnly), SilenceReason::NoSpeech, true);
         } else {
-            apply(DictationEvent::of(EK::NoAudioCaptured));
+            endSession(sessionID, DictationEvent::of(EK::NoAudioCaptured), std::nullopt, true);
         }
-        discardSessionArtifacts();
-        setSession(std::nullopt);
         return;
     }
     session.peakLevel = result.peakLevel;
@@ -340,7 +407,7 @@ void DictationCoordinator::completeFinalize(const QUuid &sessionID, const AudioC
     const auto roomFloor = m_noiseFloor.floorDB();
     const std::optional<double> speechPeak = roomFloor ? std::optional<double>(m_noiseFloor.peakDB()) : std::nullopt;
     const auto separation = m_noiseFloor.measuredSNR();
-    updateMeta([&](SessionMeta &m) {
+    updateMeta(sessionID, [&](SessionMeta &m) {
         m.status = SessionMeta::Status::Recorded;
         m.audioDurationSeconds = result.durationSeconds;
         m.gapMarkers = result.gapMarkers;
@@ -353,23 +420,18 @@ void DictationCoordinator::completeFinalize(const QUuid &sessionID, const AudioC
     const double spokenDuration = std::max(0.0, result.durationSeconds - result.tailSeconds);
     if (spokenDuration < std::max(minimumSendableDuration, Settings::instance().minimumRecordingSeconds())) {
         // An accidental press: never worth an API round trip.
-        m_lastSilenceReason = SilenceReason::TooShort;
-        apply(DictationEvent::of(EK::SilenceOnly));
-        discardSessionArtifacts();
-        setSession(std::nullopt);
+        endSession(sessionID, DictationEvent::of(EK::SilenceOnly), SilenceReason::TooShort, true);
         return;
     }
     const bool roseAboveRoom = separation.value_or(std::numeric_limits<double>::infinity()) >= discardSNRThreshold;
     if (!result.peakIsTrustworthy) {
         qCInfo(lcSession) << "peak unmeasured — uploading rather than guessing silence";
     } else if (result.peakLevel < silencePeakThreshold && !roseAboveRoom) {
-        m_lastSilenceReason = SilenceReason::NoSpeech;
-        apply(DictationEvent::of(EK::SilenceOnly));
-        discardSessionArtifacts();
-        setSession(std::nullopt);
+        endSession(sessionID, DictationEvent::of(EK::SilenceOnly), SilenceReason::NoSpeech, true);
         return;
     }
     apply(DictationEvent::of(EK::AudioFinalized));
+    m_order.append(sessionID);
     m_budgetSession = sessionID;
     m_budget.start(int(transcriptionBudget(result.durationSeconds) * 1000));
 
@@ -429,64 +491,92 @@ double DictationCoordinator::transcriptionBudget(double audioSeconds)
 
 void DictationCoordinator::completeTranscription(const QUuid &sessionID, const TranscriptionResult &outcome, qint64 startedAtMs)
 {
-    if (!m_session || m_session->id != sessionID) return; // stale completion
-    m_budget.stop();
-    updateMeta([&](SessionMeta &m) {
+    if (!sessionFor(sessionID)) return; // stale completion
+    if (isCurrent(sessionID)) {
+        m_budget.stop();
+        apply(DictationEvent::of(EK::TranscriptReady));
+    } else if (auto it = m_detached.find(sessionID); it != m_detached.end() && it->budgetTimer) {
+        it->budgetTimer->stop();
+    }
+    updateMeta(sessionID, [&](SessionMeta &m) {
         m.rawTranscript = outcome.rawTranscript;
         m.cleanedTranscript = outcome.cleanedTranscript;
         m.modelID = outcome.modelID;
         m.status = SessionMeta::Status::Transcribing;
     });
-    apply(DictationEvent::of(EK::TranscriptReady));
-    const DictationContext context = m_session->context;
-    Inserter::instance().insert(outcome.cleanedTranscript, context,
-                                [this, sessionID, outcome, startedAtMs](InsertionOutcome insertion) {
-        if (!m_session || m_session->id != sessionID) return;
-        const double pipeline = (QDateTime::currentMSecsSinceEpoch() - startedAtMs) / 1000.0;
-        SessionMeta::Status status = SessionMeta::Status::Inserted;
-        EK event = EK::Inserted;
-        switch (insertion) {
-        case InsertionOutcome::Inserted: status = SessionMeta::Status::Inserted; event = EK::Inserted; break;
-        case InsertionOutcome::FrontmostChanged: status = SessionMeta::Status::AwaitingChip; event = EK::FrontmostChangedAwaitingChip; break;
-        case InsertionOutcome::FellBackToClipboard: status = SessionMeta::Status::CopiedToClipboard; event = EK::InsertionFellBackToClipboard; break;
-        case InsertionOutcome::BlockedSecureField: status = SessionMeta::Status::HeldSecure; event = EK::InsertionBlockedSecure; break;
-        }
-        updateMeta([&](SessionMeta &m) {
-            m.status = status;
-            m.pipelineSeconds = pipeline;
-            auto &active = ActiveWindow::instance();
-            if (insertion == InsertionOutcome::Inserted && active.isTracking() && !active.appName().isEmpty()) {
-                m.targetAppName = active.appName();
-                m.targetAppBundleID = active.resourceClass();
+    m_readyToInsert.insert(sessionID, PendingInsert{outcome, startedAtMs});
+    flushInsertions();
+}
+
+void DictationCoordinator::flushInsertions()
+{
+    if (m_insertingNow || m_order.isEmpty()) return;
+    const QUuid head = m_order.first();
+    auto readyIt = m_readyToInsert.find(head);
+    if (readyIt == m_readyToInsert.end()) return; // wait for the earlier dictation to finish first
+
+    Session *sess = sessionFor(head);
+    const PendingInsert pending = *readyIt;
+    m_readyToInsert.erase(readyIt);
+    m_order.removeFirst();
+    if (!sess) {
+        flushInsertions();
+        return;
+    }
+
+    m_insertingNow = true;
+    const DictationContext context = sess->context;
+    Inserter::instance().insert(pending.outcome.cleanedTranscript, context,
+                                [this, head, pending](InsertionOutcome insertion) {
+        m_insertingNow = false;
+        if (sessionFor(head)) {
+            const double pipeline = (QDateTime::currentMSecsSinceEpoch() - pending.startedAtMs) / 1000.0;
+            SessionMeta::Status status = SessionMeta::Status::Inserted;
+            EK event = EK::Inserted;
+            switch (insertion) {
+            case InsertionOutcome::Inserted: status = SessionMeta::Status::Inserted; event = EK::Inserted; break;
+            case InsertionOutcome::FrontmostChanged: status = SessionMeta::Status::AwaitingChip; event = EK::FrontmostChangedAwaitingChip; break;
+            case InsertionOutcome::FellBackToClipboard: status = SessionMeta::Status::CopiedToClipboard; event = EK::InsertionFellBackToClipboard; break;
+            case InsertionOutcome::BlockedSecureField: status = SessionMeta::Status::HeldSecure; event = EK::InsertionBlockedSecure; break;
             }
-        });
-        m_lastResult = outcome.cleanedTranscript;
-        apply(DictationEvent::of(event));
-        setSession(std::nullopt);
+            updateMeta(head, [&](SessionMeta &m) {
+                m.status = status;
+                m.pipelineSeconds = pipeline;
+                auto &active = ActiveWindow::instance();
+                if (insertion == InsertionOutcome::Inserted && active.isTracking() && !active.appName().isEmpty()) {
+                    m.targetAppName = active.appName();
+                    m.targetAppBundleID = active.resourceClass();
+                }
+            });
+            m_lastResult = pending.outcome.cleanedTranscript;
+            endSession(head, DictationEvent::of(event));
+        }
+        flushInsertions();
     });
 }
 
 void DictationCoordinator::failTranscription(const QUuid &sessionID, const TranscriptionError &error)
 {
-    if (!m_session || m_session->id != sessionID) return;
-    m_budget.stop();
+    Session *sess = sessionFor(sessionID);
+    if (!sess) return;
+    if (isCurrent(sessionID)) m_budget.stop();
+    else if (auto it = m_detached.find(sessionID); it != m_detached.end() && it->budgetTimer) it->budgetTimer->stop();
+
+    const NoiseFloorEstimator &noiseFloor = isCurrent(sessionID) ? m_noiseFloor : m_detached[sessionID].noiseFloor;
+    const bool noiseActive = isCurrent(sessionID) ? m_noiseHandlingActive : m_detached[sessionID].noiseHandlingActive;
+
     if (error.kind == TranscriptionErrorKind::EmptyTranscript) {
-        const float peak = m_session->peakLevel;
-        const double duration = m_session->spokenSeconds();
+        const float peak = sess->peakLevel;
+        const double duration = sess->spokenSeconds();
         if (peak < silencePeakThreshold || duration < 0.6) {
-            m_lastSilenceReason = SilenceReason::NoSpeech;
-            apply(DictationEvent::of(EK::SilenceOnly));
-            discardSessionArtifacts();
-            setSession(std::nullopt);
+            endSession(sessionID, DictationEvent::of(EK::SilenceOnly), SilenceReason::NoSpeech, true);
             return;
         }
-        const auto snr = m_noiseFloor.measuredSNR();
-        if (m_noiseHandlingActive && snr && *snr < emptyTranscriptSNRThreshold) {
+        const auto snr = noiseFloor.measuredSNR();
+        if (noiseActive && snr && *snr < emptyTranscriptSNRThreshold) {
             qCInfo(lcSession) << "empty transcript with only" << *snr << "dB above the room — no speech, not a failure";
-            updateMeta([](SessionMeta &m) { m.status = SessionMeta::Status::Failed; m.errorCode = QString("tooNoisy"); });
-            m_lastSilenceReason = SilenceReason::TooNoisy;
-            apply(DictationEvent::of(EK::SilenceOnly));
-            setSession(std::nullopt);
+            updateMeta(sessionID, [](SessionMeta &m) { m.status = SessionMeta::Status::Failed; m.errorCode = QString("tooNoisy"); });
+            endSession(sessionID, DictationEvent::of(EK::SilenceOnly), SilenceReason::TooNoisy, false);
             return;
         }
     }
@@ -513,9 +603,8 @@ void DictationCoordinator::failTranscription(const QUuid &sessionID, const Trans
     case TranscriptionErrorKind::SafetyBlocked: failure = DictationFailure::SafetyBlocked; code = "safety"; break;
     default: break;
     }
-    updateMeta([&](SessionMeta &m) { m.status = SessionMeta::Status::Failed; m.errorCode = code; m.errorMessage = detail; });
-    apply(DictationEvent::fail(EK::TranscriptFailed, failure));
-    setSession(std::nullopt);
+    updateMeta(sessionID, [&](SessionMeta &m) { m.status = SessionMeta::Status::Failed; m.errorCode = code; m.errorMessage = detail; });
+    endSession(sessionID, DictationEvent::fail(EK::TranscriptFailed, failure));
 }
 
 void DictationCoordinator::cancelSession(const QString &hint)
@@ -534,7 +623,10 @@ void DictationCoordinator::cancelSession(const QString &hint)
     setHint(hint);
     if (!m_session) return;
     const Session cancelled = *m_session;
+    m_order.removeAll(cancelled.id);
+    m_readyToInsert.remove(cancelled.id);
     setSession(std::nullopt); // detach now; delayed cleanup owns only `cancelled`
+    flushInsertions();
 
     if (m_capture) {
         QPointer<AudioCapture> engine = m_capture;
@@ -579,11 +671,51 @@ void DictationCoordinator::completeCancel(const Session &cancelled, std::optiona
     }
 }
 
-void DictationCoordinator::discardSessionArtifacts()
+DictationCoordinator::Session *DictationCoordinator::sessionFor(const QUuid &id)
 {
-    if (!m_session) return;
-    QDir(m_session->folder).removeRecursively();
-    if (onSessionDiscard) onSessionDiscard(m_session->id);
+    if (m_session && m_session->id == id) return &*m_session;
+    auto it = m_detached.find(id);
+    return it != m_detached.end() ? &it->session : nullptr;
+}
+
+void DictationCoordinator::discardSessionArtifacts(const QUuid &sessionID)
+{
+    Session *sess = sessionFor(sessionID);
+    if (!sess) return;
+    QDir(sess->folder).removeRecursively();
+    if (onSessionDiscard) onSessionDiscard(sess->id);
+}
+
+void DictationCoordinator::endSession(const QUuid &id, const DictationEvent &event,
+                                      std::optional<SilenceReason> silence, bool discard)
+{
+    if (discard) discardSessionArtifacts(id);
+    m_order.removeAll(id);
+    m_readyToInsert.remove(id);
+    if (isCurrent(id)) {
+        if (silence) m_lastSilenceReason = *silence;
+        apply(event);
+        setSession(std::nullopt);
+    } else if (auto it = m_detached.find(id); it != m_detached.end()) {
+        DetachedJob job = std::move(*it);
+        m_detached.erase(it);
+        if (job.budgetTimer) {
+            job.budgetTimer->stop();
+            job.budgetTimer->deleteLater();
+        }
+        if (job.live) {
+            job.live->abort();
+            job.live->deleteLater();
+        }
+        const TranscriptionProvider provider = job.session.context.options
+            ? job.session.context.options->provider : TranscriptionProvider::Gemini;
+        std::optional<DictationState> outcome;
+        for (const DictationState &from : {DictationState{SK::Finalizing}, DictationState{SK::Transcribing}, DictationState{SK::Inserting}}) {
+            if (auto next = transition(from, event)) { outcome = next; break; }
+        }
+        if (outcome) emit detachedSessionEnded(*outcome, provider);
+    }
+    flushInsertions();
 }
 
 bool DictationCoordinator::apply(const DictationEvent &event)
@@ -600,12 +732,18 @@ bool DictationCoordinator::apply(const DictationEvent &event)
     return true;
 }
 
+void DictationCoordinator::updateMeta(const QUuid &id, const std::function<void(SessionMeta &)> &mutate)
+{
+    Session *sess = sessionFor(id);
+    if (!sess) return;
+    mutate(sess->meta);
+    sess->meta.write(sess->folder);
+    if (onSessionUpdate) onSessionUpdate(sess->meta, sess->folder);
+}
+
 void DictationCoordinator::updateMeta(const std::function<void(SessionMeta &)> &mutate)
 {
-    if (!m_session) return;
-    mutate(m_session->meta);
-    m_session->meta.write(m_session->folder);
-    if (onSessionUpdate) onSessionUpdate(m_session->meta, m_session->folder);
+    if (m_session) updateMeta(m_session->id, mutate);
 }
 
 } // namespace jot

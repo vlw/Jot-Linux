@@ -211,18 +211,38 @@ void HistoryStore::remove(const QString &id, bool removeFolder)
     emit changed();
 }
 
-void HistoryStore::removeAll(bool removeFolders, const QString &sparingFolder)
+void HistoryStore::removeAll(bool removeFolders, const QStringList &sparingFolders)
 {
+    QSet<QString> spared;
+    for (const QString &f : sparingFolders) {
+        if (!f.isEmpty()) spared.insert(QDir(f).canonicalPath());
+    }
     if (m_ok) {
         QSqlQuery q(QSqlDatabase::database(m_connection));
-        q.exec("DELETE FROM dictation");
+        if (spared.isEmpty()) {
+            q.exec("DELETE FROM dictation");
+        } else {
+            // Keep rows belonging to active/detached sessions so they aren't orphaned mid-flight.
+            QSqlQuery sel(QSqlDatabase::database(m_connection));
+            sel.exec("SELECT id, folder FROM dictation");
+            QSqlQuery del(QSqlDatabase::database(m_connection));
+            del.prepare("DELETE FROM dictation WHERE id = ?");
+            QSqlDatabase::database(m_connection).transaction();
+            while (sel.next()) {
+                const QString canon = QDir(sel.value(1).toString()).canonicalPath();
+                if (spared.contains(canon)) continue;
+                del.addBindValue(sel.value(0).toString());
+                del.exec();
+            }
+            QSqlDatabase::database(m_connection).commit();
+        }
         emit changed();
     }
     if (removeFolders) {
         const QDir root(FileLayout::recordingsRoot());
         for (const QString &name : root.entryList(QDir::Dirs | QDir::NoDotAndDotDot)) {
             const QString path = root.absoluteFilePath(name);
-            if (!sparingFolder.isEmpty() && QDir(path).canonicalPath() == QDir(sparingFolder).canonicalPath()) continue;
+            if (spared.contains(QDir(path).canonicalPath())) continue;
             QDir(path).removeRecursively();
         }
     }

@@ -56,7 +56,7 @@ private:
     void onIntent(HotkeyIntent intent);
     void transition(const DictationState &state, const DictationState &previous);
     void handleOutcome(DictationOutcome outcome);
-    QString copyFor(DictationFailure failure) const;
+    QString copyFor(DictationFailure failure, std::optional<TranscriptionProvider> provider = std::nullopt) const;
     QString providerName(std::optional<TranscriptionProvider> provider = std::nullopt) const;
     void showNotice(const QString &message, double seconds, int sound = -1);
     void showBackgroundNotice(const QString &message, double seconds, int sound = -1);

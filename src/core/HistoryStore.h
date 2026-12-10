@@ -39,7 +39,7 @@ public:
 
     void upsert(const SessionMeta &meta, const QString &folder);
     void remove(const QString &id, bool removeFolder);
-    void removeAll(bool removeFolders, const QString &sparingFolder = {});
+    void removeAll(bool removeFolders, const QStringList &sparingFolders = {});
     void reindex(const QString &recordingsRoot = {});
 
     QList<DictationRecord> records(const QString &query = {}, int limit = 500, bool attentionOnly = false) const;

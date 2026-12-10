@@ -531,7 +531,7 @@ void Backend::deleteRecord(const QString &id)
 void Backend::deleteAllHistory()
 {
     stopAudio();
-    m_controller->history()->removeAll(true, m_controller->coordinator()->activeSessionFolder());
+    m_controller->history()->removeAll(true, m_controller->coordinator()->activeSessionFolders());
     m_controller->coordinator()->clearLastResult();
 }
 
