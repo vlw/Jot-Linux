@@ -284,6 +284,27 @@ QVariantList Backend::microphones() const
     return out;
 }
 
+QVariantList Backend::microphonePriority() const
+{
+    QVariantList out;
+    auto &m = MicrophoneManager::instance();
+    QSet<QString> connected;
+    for (const auto &d : m.inputs()) connected.insert(QString::fromUtf8(d.id()));
+    const auto active = m.recordingDevice();
+    const QString activeId = (!m.followsSystemDefault() && active) ? QString::fromUtf8(active->id()) : QString();
+    for (const auto &e : m.priorityList()) {
+        out << QVariantMap{
+            {"id", e.id},
+            {"name", e.name},
+            {"connected", connected.contains(e.id)},
+            {"active", !activeId.isEmpty() && e.id == activeId},
+            {"isBluetooth", e.isBluetooth},
+            {"isUSB", e.isUSB},
+        };
+    }
+    return out;
+}
+
 void Backend::selectMicrophone(const QString &id)
 {
     for (const auto &d : MicrophoneManager::instance().inputs())
@@ -295,6 +316,12 @@ void Backend::selectMicrophone(const QString &id)
 }
 
 void Backend::selectSystemMicrophone() { MicrophoneManager::instance().selectSystemDefault(); }
+void Backend::moveMicrophone(const QString &id, int delta)
+{
+    MicrophoneManager::instance().movePriority(id, delta);
+    if (m_micTest) { stopMicTest(); startMicTest(); }
+}
+void Backend::removeMicrophone(const QString &id) { MicrophoneManager::instance().removePriority(id); }
 QString Backend::selectedMicrophoneName() const { return MicrophoneManager::instance().selectedDisplayName(); }
 bool Backend::microphoneAvailable() const { return MicrophoneManager::instance().recordingDevice().has_value(); }
 

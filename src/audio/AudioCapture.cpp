@@ -61,9 +61,38 @@ QList<QAudioDevice> MicrophoneManager::inputs() const
     return out;
 }
 
+static MicEntry entryFromDevice(const QAudioDevice &d)
+{
+    const QString id = QString::fromUtf8(d.id());
+    const bool bt = id.contains("bluez", Qt::CaseInsensitive);
+    const bool usb = !bt && id.contains(".usb-", Qt::CaseInsensitive);
+    return MicEntry{id, d.description(), usb, bt};
+}
+
 bool MicrophoneManager::followsSystemDefault() const
 {
     return Settings::instance().microphoneFollowsSystem();
+}
+
+QList<MicEntry> MicrophoneManager::priorityList() const
+{
+    auto &s = Settings::instance();
+    QList<MicEntry> stored = s.microphonePriority();
+    // Migrate legacy single-microphone selection into index 0.
+    if (stored.isEmpty()) {
+        const QString legacyId = s.microphoneId();
+        const QString legacyName = s.microphoneName();
+        if (!legacyId.isEmpty()) {
+            const bool bt = legacyId.contains("bluez", Qt::CaseInsensitive);
+            const bool usb = !bt && legacyId.contains(".usb-", Qt::CaseInsensitive);
+            stored << MicEntry{legacyId, legacyName.isEmpty() ? legacyId : legacyName, usb, bt};
+        }
+    }
+    QList<MicEntry> connected;
+    for (const auto &d : inputs()) connected << entryFromDevice(d);
+    const QList<MicEntry> merged = Settings::mergeMicrophonePriority(stored, connected);
+    if (merged != stored) s.setMicrophonePriority(merged);
+    return merged;
 }
 
 std::optional<QAudioDevice> MicrophoneManager::recordingDevice() const
@@ -74,20 +103,11 @@ std::optional<QAudioDevice> MicrophoneManager::recordingDevice() const
         if (d.isNull()) return std::nullopt;
         return d;
     }
-    const QString id = s.microphoneId();
-    const QString name = s.microphoneName();
-    if (id.isEmpty() && name.isEmpty()) return std::nullopt;
     const auto list = inputs();
-    for (const auto &d : list)
-        if (QString::fromUtf8(d.id()) == id) return d;
-    // Port changed: re-resolve by the same UNIQUE description.
-    std::optional<QAudioDevice> match;
-    int count = 0;
-    for (const auto &d : list)
-        if (!name.isEmpty() && d.description() == name) { match = d; ++count; }
-    if (count == 1) {
-        const_cast<Settings &>(s).setMicrophone(QString::fromUtf8(match->id()), match->description());
-        return match;
+    if (list.isEmpty()) return std::nullopt;
+    for (const auto &entry : priorityList()) {
+        for (const auto &d : list)
+            if (QString::fromUtf8(d.id()) == entry.id) return d;
     }
     return std::nullopt;
 }
@@ -95,15 +115,22 @@ std::optional<QAudioDevice> MicrophoneManager::recordingDevice() const
 QString MicrophoneManager::selectedDisplayName() const
 {
     if (followsSystemDefault()) return QCoreApplication::translate("Jot", "System default input");
-    const QString name = Settings::instance().microphoneName();
-    return name.isEmpty() ? QCoreApplication::translate("Jot", "No microphone selected") : name;
+    if (const auto dev = recordingDevice()) return dev->description();
+    const auto list = priorityList();
+    if (!list.isEmpty()) return list.first().name;
+    return QCoreApplication::translate("Jot", "No microphone selected");
 }
 
 void MicrophoneManager::select(const QAudioDevice &device)
 {
     auto &s = Settings::instance();
     s.setMicrophoneFollowsSystem(false);
-    s.setMicrophone(QString::fromUtf8(device.id()), device.description());
+    const MicEntry chosen = entryFromDevice(device);
+    QList<MicEntry> list = priorityList();
+    list.erase(std::remove_if(list.begin(), list.end(), [&](const MicEntry &e) { return e.id == chosen.id; }), list.end());
+    list.prepend(chosen);
+    s.setMicrophonePriority(list);
+    s.setMicrophone(chosen.id, chosen.name);
 }
 
 void MicrophoneManager::selectSystemDefault()
@@ -111,10 +138,41 @@ void MicrophoneManager::selectSystemDefault()
     Settings::instance().setMicrophoneFollowsSystem(true);
 }
 
+void MicrophoneManager::movePriority(const QString &id, int delta)
+{
+    if (delta == 0) return;
+    QList<MicEntry> list = priorityList();
+    qsizetype idx = -1;
+    for (qsizetype i = 0; i < list.size(); ++i) {
+        if (list[i].id == id) { idx = i; break; }
+    }
+    if (idx < 0) return;
+    const qsizetype target = std::clamp<qsizetype>(idx + delta, 0, list.size() - 1);
+    if (target == idx) return;
+    list.move(idx, target);
+    auto &s = Settings::instance();
+    s.setMicrophoneFollowsSystem(false);
+    s.setMicrophonePriority(list);
+    if (!list.isEmpty()) s.setMicrophone(list.first().id, list.first().name);
+}
+
+void MicrophoneManager::removePriority(const QString &id)
+{
+    QList<MicEntry> list = priorityList();
+    const qsizetype before = list.size();
+    list.erase(std::remove_if(list.begin(), list.end(), [&](const MicEntry &e) { return e.id == id; }), list.end());
+    if (list.size() == before) return;
+    Settings::instance().setMicrophonePriority(list);
+}
+
 void MicrophoneManager::ensureInitialSelection()
 {
     auto &s = Settings::instance();
-    if (s.microphoneFollowsSystem() || !s.microphoneId().isEmpty()) return;
+    if (s.microphoneFollowsSystem() || !s.microphonePriority().isEmpty() || !s.microphoneId().isEmpty()) {
+        // Still merge any newly connected devices on launch.
+        if (!s.microphoneFollowsSystem()) (void)priorityList();
+        return;
+    }
     const QAudioDevice def = QMediaDevices::defaultAudioInput();
     if (!def.isNull()) select(def);
 }

@@ -8,6 +8,14 @@
 
 namespace jot {
 
+struct MicEntry {
+    QString id;
+    QString name;
+    bool isUSB = false;
+    bool isBluetooth = false;
+    bool operator==(const MicEntry &) const = default;
+};
+
 /// QSettings-backed settings (~/.config/jot-linux/Jot.conf). Same keys and
 /// defaults as upstream SettingsStore; every write emits changed(key) so live
 /// surfaces (pill, tray, hotkey engine) update the moment a toggle flips.
@@ -86,12 +94,13 @@ public:
     /// "auto" | "evdev" | "portal"
     QString hotkeyBackend() const { return value("hotkeyBackend", "auto").toString(); }
     void setHotkeyBackend(const QString &v) { set("hotkeyBackend", v); }
-    /// Selected microphone: Qt device id (PulseAudio/PipeWire source name) and its
-    /// description, used to re-resolve after the USB port changes. Empty id with
-    /// "systemDefault" = follow the system default input.
+    /// Selected microphone (legacy single-mic keys kept for migration) and priority list.
     QString microphoneId() const { return value("microphoneId").toString(); }
     QString microphoneName() const { return value("microphoneName").toString(); }
     void setMicrophone(const QString &id, const QString &name) { set("microphoneId", id); set("microphoneName", name); }
+    QList<MicEntry> microphonePriority() const;
+    void setMicrophonePriority(const QList<MicEntry> &list);
+    static QList<MicEntry> mergeMicrophonePriority(const QList<MicEntry> &stored, const QList<MicEntry> &connected);
     bool microphoneFollowsSystem() const { return value("microphoneFollowsSystem", false).toBool(); }
     void setMicrophoneFollowsSystem(bool v) { set("microphoneFollowsSystem", v); }
     /// Paste shortcut used after the transcript is on the clipboard.

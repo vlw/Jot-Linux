@@ -2,6 +2,10 @@
 #include "Settings.h"
 #include "SecretStore.h"
 
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QSet>
 #include <QUrl>
 
 namespace jot {
@@ -112,6 +116,86 @@ int Settings::recordGateTrip(const QDateTime &now)
     m_settings.setValue("gateTrips", kept);
     m_settings.sync();
     return int(kept.size());
+}
+
+QList<MicEntry> Settings::microphonePriority() const
+{
+    QList<MicEntry> out;
+    const QByteArray raw = value("microphonePriority").toByteArray();
+    if (!raw.isEmpty()) {
+        for (const auto &v : QJsonDocument::fromJson(raw).array()) {
+            const QJsonObject o = v.toObject();
+            MicEntry e;
+            e.id = o.value("id").toString();
+            e.name = o.value("name").toString();
+            e.isUSB = o.value("isUSB").toBool();
+            e.isBluetooth = o.value("isBluetooth").toBool();
+            if (!e.id.isEmpty()) out << e;
+        }
+    }
+    return out;
+}
+
+void Settings::setMicrophonePriority(const QList<MicEntry> &list)
+{
+    QJsonArray arr;
+    for (const auto &e : list) {
+        arr << QJsonObject{
+            {"id", e.id},
+            {"name", e.name},
+            {"isUSB", e.isUSB},
+            {"isBluetooth", e.isBluetooth},
+        };
+    }
+    set("microphonePriority", QJsonDocument(arr).toJson(QJsonDocument::Compact));
+}
+
+QList<MicEntry> Settings::mergeMicrophonePriority(const QList<MicEntry> &stored, const QList<MicEntry> &connected)
+{
+    QList<MicEntry> list = stored;
+    QSet<QString> connectedIDs;
+    for (const auto &c : connected) connectedIDs.insert(c.id);
+
+    // Re-resolve USB mics whose PipeWire source name changed after switching USB ports.
+    for (auto &entry : list) {
+        if (!entry.isUSB || connectedIDs.contains(entry.id)) continue;
+        QSet<QString> known;
+        for (const auto &k : list) known.insert(k.id);
+        QList<MicEntry> matches;
+        for (const auto &c : connected) {
+            if (c.isUSB && c.name == entry.name && !known.contains(c.id)) matches << c;
+        }
+        if (matches.size() == 1) entry.id = matches.first().id;
+    }
+
+    // Refresh names for connected entries.
+    for (auto &entry : list) {
+        for (const auto &c : connected) {
+            if (c.id == entry.id) {
+                entry.name = c.name;
+                entry.isUSB = c.isUSB;
+                entry.isBluetooth = c.isBluetooth;
+                break;
+            }
+        }
+    }
+
+    // Add newly seen devices: Bluetooth headsets outrank wired mics by default.
+    for (const auto &mic : connected) {
+        bool exists = false;
+        for (const auto &e : list) if (e.id == mic.id) { exists = true; break; }
+        if (exists) continue;
+        if (mic.isBluetooth) {
+            qsizetype insertAt = list.size();
+            for (qsizetype i = 0; i < list.size(); ++i) {
+                if (!list[i].isBluetooth) { insertAt = i; break; }
+            }
+            list.insert(insertAt, mic);
+        } else {
+            list << mic;
+        }
+    }
+    return list;
 }
 
 } // namespace jot

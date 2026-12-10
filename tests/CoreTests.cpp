@@ -4,6 +4,7 @@
 
 #include "core/DictionaryStore.h"
 #include "core/HistoryStore.h"
+#include "core/Settings.h"
 #include "core/TextPipeline.h"
 #include "core/Types.h"
 #include "net/ElevenLabs.h"
@@ -267,6 +268,26 @@ private slots:
         QCOMPARE(st.totalDictations, 1);
         QCOMPARE(st.totalWords, 10);
         QCOMPARE(st.averageWPM, 10);
+    }
+
+    void microphonePriorityMerge()
+    {
+        const MicEntry usb1{"alsa_input.usb-1", "USB Desk Mic", true, false};
+        const MicEntry pci{"alsa_input.pci-0", "Built-in Mic", false, false};
+        const MicEntry bt{"bluez_input.AA_BB", "AirPods Pro", false, true};
+
+        // Initial stored list: USB desk mic, then built-in
+        QList<MicEntry> stored{usb1, pci};
+
+        // USB mic moved to another port (new id, same name) + Bluetooth headset connected
+        const MicEntry usb2{"alsa_input.usb-2", "USB Desk Mic", true, false};
+        const auto merged = Settings::mergeMicrophonePriority(stored, {pci, usb2, bt});
+
+        QCOMPARE(merged.size(), 3);
+        // Bluetooth headset inserts above wired mics; moved USB mic keeps its slot above built-in
+        QCOMPARE(merged[0].id, bt.id);
+        QCOMPARE(merged[1].id, usb2.id);
+        QCOMPARE(merged[2].id, pci.id);
     }
 };
 

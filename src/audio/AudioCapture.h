@@ -1,6 +1,7 @@
 // Linux capture engine (replaces upstream AVCapture-based AudioCaptureEngine).
 #pragma once
 
+#include "../core/Settings.h"
 #include <QAudioDevice>
 #include <QByteArray>
 #include <QFile>
@@ -38,13 +39,17 @@ class MicrophoneManager : public QObject {
 public:
     static MicrophoneManager &instance();
     QList<QAudioDevice> inputs() const;
-    /// The device to record from, or nullopt when the chosen mic is absent.
+    /// Saved priority list synced with currently connected microphones.
+    QList<MicEntry> priorityList() const;
+    /// The device to record from (first connected in priority list, or system default).
     std::optional<QAudioDevice> recordingDevice() const;
     QString selectedDisplayName() const;
     bool followsSystemDefault() const;
     void select(const QAudioDevice &device);
     void selectSystemDefault();
-    /// First run: pin the current system default input.
+    void movePriority(const QString &id, int delta);
+    void removePriority(const QString &id);
+    /// First run: pin the current system default input at the top of the priority list.
     void ensureInitialSelection();
     /// System (PipeWire/Pulse) input volume of the recording device, in percent; -1 if unknown.
     int systemVolume() const;

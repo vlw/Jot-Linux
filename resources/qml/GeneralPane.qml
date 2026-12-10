@@ -124,26 +124,77 @@ PaneScroll {
         header: qsTr("Microphone")
         footer: ((pane.r, jot.setting("microphoneFollowsSystem"))
             ? qsTr("Follows the system default input — it changes when you plug in a headset.")
-            : qsTr("Jot always records from this microphone. Headsets and the system default never reroute it, and there is no silent fallback if it's unplugged."))
+            : qsTr("Jot records from the first connected microphone in this priority list without changing your system default. New Bluetooth headsets are placed above wired microphones automatically."))
             + "\n" + qsTr("System volume is the device's input level in PipeWire. Software gain boosts only Jot's recordings, with a soft limiter against clipping. Keep the level bar mostly green when you speak.")
         JRow {
             theme: pane.theme
-            label: qsTr("Record from")
-            JPicker {
+            label: qsTr("Follow the system default input")
+            JSwitch {
                 theme: pane.theme
-                implicitWidth: 300
-                options: {
-                    pane.r
-                    var list = jot.microphones().map(m => ({ text: m.name, value: m.id }))
-                    list.push({ text: qsTr("Follow the system default input"), value: "__system__" })
-                    return list
+                checked: (pane.r, jot.setting("microphoneFollowsSystem"))
+                onToggled: v => jot.setSetting("microphoneFollowsSystem", v)
+            }
+        }
+        ColumnLayout {
+            id: micPriorityCol
+            visible: !(pane.r, jot.setting("microphoneFollowsSystem"))
+            Layout.fillWidth: true
+            Layout.leftMargin: 12
+            Layout.rightMargin: 12
+            Layout.topMargin: 4
+            Layout.bottomMargin: 6
+            spacing: 4
+            property var micList: (pane.r, jot.microphonePriority())
+            Repeater {
+                model: micPriorityCol.micList
+                Rectangle {
+                    Layout.fillWidth: true
+                    implicitHeight: 36
+                    radius: 8
+                    color: modelData.active
+                        ? Qt.rgba(pane.theme.primary.r, pane.theme.primary.g, pane.theme.primary.b, 0.10)
+                        : pane.theme.surfaceContainer
+                    RowLayout {
+                        anchors.fill: parent
+                        anchors.leftMargin: 10
+                        anchors.rightMargin: 8
+                        spacing: 8
+                        Rectangle {
+                            width: 8; height: 8; radius: 4
+                            color: modelData.active ? pane.theme.gGreen
+                                 : modelData.connected ? pane.theme.inkVariant
+                                 : Qt.rgba(pane.theme.inkVariant.r, pane.theme.inkVariant.g, pane.theme.inkVariant.b, 0.3)
+                        }
+                        Text {
+                            Layout.fillWidth: true
+                            text: modelData.name + (modelData.connected ? "" : qsTr(" (disconnected)"))
+                            font: pane.theme.body
+                            color: modelData.connected ? pane.theme.ink : pane.theme.inkVariant
+                            elide: Text.ElideRight
+                        }
+                        JButton {
+                            theme: pane.theme
+                            small: true
+                            text: "↑"
+                            enabled: index > 0
+                            onClicked: jot.moveMicrophone(modelData.id, -1)
+                        }
+                        JButton {
+                            theme: pane.theme
+                            small: true
+                            text: "↓"
+                            enabled: index < micPriorityCol.micList.length - 1
+                            onClicked: jot.moveMicrophone(modelData.id, 1)
+                        }
+                        JButton {
+                            theme: pane.theme
+                            small: true
+                            visible: !modelData.connected
+                            text: "✕"
+                            onClicked: jot.removeMicrophone(modelData.id)
+                        }
+                    }
                 }
-                current: {
-                    pane.r
-                    if (jot.setting("microphoneFollowsSystem")) return "__system__"
-                    return jot.setting("microphoneId")
-                }
-                onPicked: v => v === "__system__" ? jot.selectSystemMicrophone() : jot.selectMicrophone(v)
             }
         }
         JRow {
@@ -154,7 +205,7 @@ PaneScroll {
                 theme: pane.theme
                 from: 0; to: 150; stepSize: 1
                 enabled: (pane.r, jot.microphoneAvailable())
-                Component.onCompleted: value = Math.max(0, jot.micSystemVolume())
+                value: (pane.r, Math.max(0, jot.micSystemVolume()))
                 onMoved: volumeApply.restart()
                 Timer { id: volumeApply; interval: 60; onTriggered: jot.setMicSystemVolume(Math.round(volume.value)) }
             }

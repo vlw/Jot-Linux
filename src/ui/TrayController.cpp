@@ -125,7 +125,15 @@ void TrayController::rebuildMicrophoneMenu()
     group->setExclusive(true);
     const auto current = mics.recordingDevice();
     const bool followsSystem = mics.followsSystemDefault();
-    for (const QAudioDevice &d : mics.inputs()) {
+    const auto connected = mics.inputs();
+    QHash<QString, QAudioDevice> byId;
+    for (const auto &d : connected) byId.insert(QString::fromUtf8(d.id()), d);
+
+    // Show connected microphones in priority order; picking one moves it to #1.
+    for (const auto &entry : mics.priorityList()) {
+        const auto it = byId.constFind(entry.id);
+        if (it == byId.constEnd()) continue;
+        const QAudioDevice d = *it;
         auto *a = m_micMenu->addAction(d.description());
         a->setCheckable(true);
         a->setChecked(!followsSystem && current && current->id() == d.id());
@@ -141,7 +149,7 @@ void TrayController::rebuildMicrophoneMenu()
     m_micMenu->addSeparator();
     QString note;
     if (followsSystem) note = QCoreApplication::translate("Jot", "Switches when the system default input changes");
-    else if (current) note = QCoreApplication::translate("Jot", "Always uses this microphone");
+    else if (current) note = QCoreApplication::translate("Jot", "Uses the first connected microphone in priority order");
     else note = QCoreApplication::translate("Jot", "%1 unavailable — reconnect it").arg(mics.selectedDisplayName());
     m_micMenu->addAction(note)->setEnabled(false);
 }

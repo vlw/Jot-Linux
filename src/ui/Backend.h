@@ -70,8 +70,11 @@ public:
 
     // microphones
     Q_INVOKABLE QVariantList microphones() const;
+    Q_INVOKABLE QVariantList microphonePriority() const;
     Q_INVOKABLE void selectMicrophone(const QString &id);
     Q_INVOKABLE void selectSystemMicrophone();
+    Q_INVOKABLE void moveMicrophone(const QString &id, int delta);
+    Q_INVOKABLE void removeMicrophone(const QString &id);
     Q_INVOKABLE QString selectedMicrophoneName() const;
     Q_INVOKABLE bool microphoneAvailable() const;
     Q_INVOKABLE int micSystemVolume() const;

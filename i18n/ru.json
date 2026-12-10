@@ -436,5 +436,8 @@
   "Remove ElevenLabs Key": "Удалить ключ ElevenLabs",
   "ElevenLabs key removed": "Ключ ElevenLabs удалён",
   "Could not remove the ElevenLabs key from the wallet": "Не удалось удалить ключ ElevenLabs из бумажника",
-  "ElevenLabs API keys": "Ключи API ElevenLabs"
+  "ElevenLabs API keys": "Ключи API ElevenLabs",
+  "Uses the first connected microphone in priority order": "Используется первый подключённый микрофон по приоритету",
+  "Jot records from the first connected microphone in this priority list without changing your system default. New Bluetooth headsets are placed above wired microphones automatically.": "Jot записывает с первого подключённого микрофона из этого списка, не меняя системный микрофон по умолчанию. Новые Bluetooth-гарнитуры автоматически встают выше проводных микрофонов.",
+  " (disconnected)": " (отключён)"
 }

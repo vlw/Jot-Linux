@@ -499,20 +499,20 @@ they're spelled right in every dictation.</source>
         <translation>Используется системный вход по умолчанию — он меняется при подключении гарнитуры.</translation>
     </message>
     <message>
-        <source>Jot always records from this microphone. Headsets and the system default never reroute it, and there is no silent fallback if it's unplugged.</source>
-        <translation>Jot всегда пишет с этого микрофона. Гарнитуры и системный вход по умолчанию его не подменяют, а если микрофон отключён, Jot не переключится молча на другой.</translation>
+        <source>Jot records from the first connected microphone in this priority list without changing your system default. New Bluetooth headsets are placed above wired microphones automatically.</source>
+        <translation>Jot записывает с первого подключённого микрофона из этого списка, не меняя системный микрофон по умолчанию. Новые Bluetooth-гарнитуры автоматически встают выше проводных микрофонов.</translation>
     </message>
     <message>
         <source>System volume is the device's input level in PipeWire. Software gain boosts only Jot's recordings, with a soft limiter against clipping. Keep the level bar mostly green when you speak.</source>
         <translation>Системная громкость — уровень входа устройства в PipeWire. Программное усиление поднимает громкость только в записях Jot, мягкий лимитер защищает от перегруза. Когда говорите, полоска уровня должна быть в основном зелёной.</translation>
     </message>
     <message>
-        <source>Record from</source>
-        <translation>Записывать с</translation>
-    </message>
-    <message>
         <source>Follow the system default input</source>
         <translation>Системный вход по умолчанию</translation>
+    </message>
+    <message>
+        <source> (disconnected)</source>
+        <translation> (отключён)</translation>
     </message>
     <message>
         <source>Microphone volume (system)</source>
@@ -1225,8 +1225,8 @@ they're spelled right in every dictation.</source>
         <translation>Переключается вместе с системным входом по умолчанию</translation>
     </message>
     <message>
-        <source>Always uses this microphone</source>
-        <translation>Всегда использует этот микрофон</translation>
+        <source>Uses the first connected microphone in priority order</source>
+        <translation>Используется первый подключённый микрофон по приоритету</translation>
     </message>
     <message>
         <source>%1 unavailable — reconnect it</source>
