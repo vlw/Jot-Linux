@@ -54,6 +54,7 @@ set(JOT_CORE_SOURCES
     src/core/SessionMeta.cpp
     src/core/HistoryStore.cpp
     src/net/GeminiClient.cpp
+    src/net/ElevenLabs.cpp
     src/net/TranscriptionService.cpp
     src/net/LiveSession.cpp
 )

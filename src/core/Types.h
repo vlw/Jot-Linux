@@ -8,10 +8,42 @@
 
 namespace jot {
 
-enum class TranscriptionProvider { Gemini, MAI };
-inline QString providerKey(TranscriptionProvider p) { return p == TranscriptionProvider::Gemini ? "gemini" : "mai"; }
-inline QString providerDisplayName(TranscriptionProvider p) {
-    return p == TranscriptionProvider::Gemini ? "Gemini" : "MAI-Transcribe-2";
+enum class TranscriptionProvider { Gemini, MAI, ElevenLabs };
+inline QString providerKey(TranscriptionProvider p)
+{
+    switch (p) {
+    case TranscriptionProvider::Gemini: return QStringLiteral("gemini");
+    case TranscriptionProvider::MAI: return QStringLiteral("mai");
+    case TranscriptionProvider::ElevenLabs: return QStringLiteral("elevenlabs");
+    }
+    return QStringLiteral("gemini");
+}
+inline QString providerDisplayName(TranscriptionProvider p)
+{
+    switch (p) {
+    case TranscriptionProvider::Gemini: return QStringLiteral("Gemini");
+    case TranscriptionProvider::MAI: return QStringLiteral("MAI-Transcribe-2");
+    case TranscriptionProvider::ElevenLabs: return QStringLiteral("ElevenLabs Scribe v3");
+    }
+    return QStringLiteral("Gemini");
+}
+inline QString providerServiceName(TranscriptionProvider p)
+{
+    switch (p) {
+    case TranscriptionProvider::Gemini: return QStringLiteral("Gemini");
+    case TranscriptionProvider::MAI: return QStringLiteral("MAI / OpenRouter");
+    case TranscriptionProvider::ElevenLabs: return QStringLiteral("ElevenLabs");
+    }
+    return QStringLiteral("Gemini");
+}
+inline QString providerKeyName(TranscriptionProvider p)
+{
+    switch (p) {
+    case TranscriptionProvider::Gemini: return QStringLiteral("Gemini");
+    case TranscriptionProvider::MAI: return QStringLiteral("OpenRouter");
+    case TranscriptionProvider::ElevenLabs: return QStringLiteral("ElevenLabs");
+    }
+    return QStringLiteral("Gemini");
 }
 
 enum class MAIStyle { Verbatim, Clean };
@@ -44,6 +76,8 @@ struct TranscriptionOptions {
     MAIStyle maiStyle = MAIStyle::Verbatim;
     GeminiConfig geminiConfig;
     FormattingPolicy formatting;
+    bool elevenLabsCleanupPass = false;
+    bool elevenLabsLive = true;
     bool legacy = false;
     bool live = false;
 };

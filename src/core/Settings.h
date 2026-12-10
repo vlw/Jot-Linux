@@ -60,6 +60,10 @@ public:
     bool liveTranscription() const { return value("liveTranscription", true).toBool(); }
     void setLiveTranscription(bool v) { set("liveTranscription", v); }
     bool liveTranscriptionActive() const { return liveTranscription() && !usesLegacyTranscribeEndpoint(); }
+    bool elevenLabsCleanupPass() const { return value("elevenLabsCleanupPass", false).toBool(); }
+    void setElevenLabsCleanupPass(bool v) { set("elevenLabsCleanupPass", v); }
+    bool elevenLabsLive() const { return value("elevenLabsLive", true).toBool(); }
+    void setElevenLabsLive(bool v) { set("elevenLabsLive", v); }
 
     QString endpointOverride() const { return value("endpointOverride").toString(); }
     QString transcribeModelOverride() const { return value("transcribeModelOverride").toString(); }

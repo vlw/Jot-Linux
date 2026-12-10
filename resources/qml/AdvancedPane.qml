@@ -9,6 +9,8 @@ PaneScroll {
     property string geminiStatus: (r, jot.geminiKeyStored()) ? "stored" : "missing"
     property string orMessage: ""
     property bool orChecking: false
+    property string elMessage: ""
+    property bool elChecking: false
 
     Connections {
         target: jot
@@ -22,6 +24,11 @@ PaneScroll {
             pane.orChecking = false
             pane.orMessage = message
             if (ok) orField.text = ""
+        }
+        function onElevenLabsResult(ok, message) {
+            pane.elChecking = false
+            pane.elMessage = message
+            if (ok) elField.text = ""
         }
     }
 
@@ -79,6 +86,55 @@ PaneScroll {
             }
             Item { Layout.fillWidth: true }
             JButton { theme: pane.theme; kind: "link"; text: qsTr("Get a key in Google AI Studio"); onClicked: jot.openUrl("https://aistudio.google.com/apikey") }
+        }
+    }
+
+    JSection {
+        theme: pane.theme
+        header: qsTr("ElevenLabs API key — Scribe v3")
+        footer: qsTr("Stored separately in your desktop's secret store (KWallet) and sent only to ElevenLabs. Scoped speech-to-text keys are supported.")
+        JRow {
+            theme: pane.theme
+            label: qsTr("ElevenLabs API key")
+            JField {
+                id: elField
+                theme: pane.theme
+                secret: true
+                code: true
+                implicitWidth: 300
+                placeholder: (pane.r, jot.elevenLabsKeyStored()) ? qsTr("Stored in KWallet") : qsTr("Paste your ElevenLabs key")
+            }
+        }
+        RowLayout {
+            Layout.margins: 12
+            spacing: 10
+            JButton {
+                theme: pane.theme
+                text: elField.text === "" ? qsTr("Validate Saved Key") : qsTr("Save & Validate")
+                enabled: !pane.elChecking && (elField.text !== "" || (pane.r, jot.elevenLabsKeyStored()))
+                onClicked: { pane.elChecking = true; pane.elMessage = qsTr("Checking ElevenLabs…"); jot.validateElevenLabsKey(elField.text) }
+            }
+            JButton {
+                theme: pane.theme
+                kind: "destructive"
+                text: qsTr("Remove ElevenLabs Key")
+                visible: (pane.r, jot.elevenLabsKeyStored())
+                enabled: !pane.elChecking
+                onClicked: pane.elMessage = jot.removeElevenLabsKey() ? qsTr("ElevenLabs key removed") : qsTr("Could not remove the ElevenLabs key from the wallet")
+            }
+            BusyIndicator { running: pane.elChecking; visible: running; implicitWidth: 20; implicitHeight: 20 }
+            Item { Layout.fillWidth: true }
+            JButton { theme: pane.theme; kind: "link"; text: qsTr("ElevenLabs API keys"); onClicked: jot.openUrl("https://elevenlabs.io/app/settings/api-keys") }
+        }
+        Text {
+            Layout.leftMargin: 12
+            Layout.bottomMargin: 8
+            visible: pane.elMessage !== ""
+            text: pane.elMessage
+            font: pane.theme.labelSmall
+            color: pane.theme.inkVariant
+            wrapMode: Text.WordWrap
+            Layout.fillWidth: true
         }
     }
 

@@ -83,10 +83,13 @@ public:
     // keys
     Q_INVOKABLE bool geminiKeyStored() const;
     Q_INVOKABLE bool openRouterKeyStored() const;
+    Q_INVOKABLE bool elevenLabsKeyStored() const;
     Q_INVOKABLE void validateGeminiKey(const QString &key, bool checkModel);
     Q_INVOKABLE bool removeGeminiKey();
     Q_INVOKABLE void validateOpenRouterKey(const QString &key);
     Q_INVOKABLE bool removeOpenRouterKey();
+    Q_INVOKABLE void validateElevenLabsKey(const QString &key);
+    Q_INVOKABLE bool removeElevenLabsKey();
 
     // history
     Q_INVOKABLE QVariantMap historyStats() const;
@@ -124,6 +127,7 @@ signals:
     void hotkeyCaptured(int code, const QString &name);
     void geminiKeyResult(const QString &status, const QString &message);
     void openRouterResult(bool ok, const QString &message);
+    void elevenLabsResult(bool ok, const QString &message);
 
 private:
     QVariantMap recordToMap(const struct DictationRecord &r) const;

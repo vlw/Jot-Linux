@@ -10,6 +10,7 @@
 #include "../core/HistoryStore.h"
 #include "../core/SecretStore.h"
 #include "../core/Settings.h"
+#include "../net/ElevenLabs.h"
 #include "../net/GeminiClient.h"
 #include "../net/LiveSession.h"
 #include "../net/TranscriptionService.h"
@@ -163,6 +164,8 @@ QVariant Backend::setting(const QString &key) const
     if (key == "legacyTranscribeEndpoint") return s.usesLegacyTranscribeEndpoint();
     if (key == "experimentalNoiseHandling") return s.experimentalNoiseHandling();
     if (key == "liveTranscription") return s.liveTranscription();
+    if (key == "elevenLabsCleanupPass") return s.elevenLabsCleanupPass();
+    if (key == "elevenLabsLive") return s.elevenLabsLive();
     if (key == "audioRetentionDays") return s.audioRetentionDays();
     if (key == "transcriptRetentionHours") return s.transcriptRetentionHours();
     if (key == "hotkeyCode") return s.hotkeyCode();
@@ -182,6 +185,7 @@ void Backend::setSetting(const QString &key, const QVariant &value)
     auto &s = Settings::instance();
     if (key == "smartCleanupPass") { if (value.toBool() != s.smartCleanupPassEnabled()) s.setSmartCleanupPass(value.toBool()); return; }
     if (key == "liveTranscription" && value.toBool()) LiveStats().clearStreak();
+    if (key == "elevenLabsLive" && value.toBool()) LiveStats(QStringLiteral("elevenLabs_")).clearStreak();
     if (key == "endpointOverride" || key == "transcribeModelOverride" || key == "cleanupModelOverride") {
         const QString v = value.toString().trimmed();
         if (v.isEmpty()) s.remove(key); else s.set(key, v);
@@ -192,7 +196,12 @@ void Backend::setSetting(const QString &key, const QVariant &value)
 
 bool Backend::usableEndpoint(const QString &raw) const { return !Settings::usableEndpointURL(raw).isEmpty(); }
 
-QString Backend::liveSummary() const { return LiveStats().summary(); }
+QString Backend::liveSummary() const
+{
+    if (Settings::instance().transcriptionProvider() == TranscriptionProvider::ElevenLabs)
+        return LiveStats(QStringLiteral("elevenLabs_")).summary();
+    return LiveStats().summary();
+}
 
 static QString autostartPath()
 {
@@ -327,6 +336,7 @@ void Backend::stopMicTest()
 
 bool Backend::geminiKeyStored() const { return !SecretStore::instance().geminiKey().isEmpty(); }
 bool Backend::openRouterKeyStored() const { return !SecretStore::instance().openRouterKey().isEmpty(); }
+bool Backend::elevenLabsKeyStored() const { return !SecretStore::instance().elevenLabsKey().isEmpty(); }
 
 void Backend::validateGeminiKey(const QString &key, bool checkModel)
 {
@@ -376,6 +386,34 @@ void Backend::validateOpenRouterKey(const QString &key)
 }
 
 bool Backend::removeOpenRouterKey() { return SecretStore::instance().setOpenRouterKey({}); }
+
+void Backend::validateElevenLabsKey(const QString &key)
+{
+    const QString typed = key.trimmed();
+    const QString k = typed.isEmpty() ? SecretStore::instance().elevenLabsKey() : typed;
+    ElevenLabsClient::instance().validateKey(k, [this, typed](const ElevenLabsKeyValidation &info, const TranscriptionError &e) {
+        if (!e.ok()) {
+            if (e.kind == TranscriptionErrorKind::RateLimitedDaily) {
+                emit elevenLabsResult(false, QCoreApplication::translate("Jot", "ElevenLabs credits exhausted — add credits. Saved key unchanged."));
+                return;
+            }
+            emit elevenLabsResult(false, QCoreApplication::translate("Jot", "ElevenLabs validation failed: %1. Saved key unchanged.").arg(e.describe()));
+            return;
+        }
+        if (!typed.isEmpty() && !SecretStore::instance().setElevenLabsKey(typed)) {
+            emit elevenLabsResult(false, QCoreApplication::translate("Jot", "Could not save the ElevenLabs key to your wallet"));
+            return;
+        }
+        if (info.remainingCredits && info.creditLimit && *info.creditLimit > 0) {
+            emit elevenLabsResult(true, QCoreApplication::translate("Jot", "ElevenLabs key is valid (%1 of %2 credits left)")
+                                            .arg(*info.remainingCredits).arg(*info.creditLimit));
+            return;
+        }
+        emit elevenLabsResult(true, QCoreApplication::translate("Jot", "ElevenLabs key is valid"));
+    });
+}
+
+bool Backend::removeElevenLabsKey() { return SecretStore::instance().setElevenLabsKey({}); }
 
 // ------------------------------------------------------------------ history
 

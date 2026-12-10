@@ -1,5 +1,6 @@
 // Port of Jot (Apache-2.0, Copyright 2026 Google LLC) to Linux/Qt.
 #include "LiveSession.h"
+#include "ElevenLabs.h"
 #include "GeminiClient.h"
 #include "TranscriptionService.h"
 #include "../core/DictionaryStore.h"
@@ -60,30 +61,30 @@ static QString fallbackKey(LiveStats::Fallback f)
 void LiveStats::recordSuccess()
 {
     auto &s = Settings::instance();
-    s.set("liveAttempts", attempts() + 1);
-    s.set("liveSuccesses", successes() + 1);
-    s.set("liveConsecutiveFailures", 0);
+    s.set(key("liveAttempts"), attempts() + 1);
+    s.set(key("liveSuccesses"), successes() + 1);
+    s.set(key("liveConsecutiveFailures"), 0);
 }
 
 void LiveStats::recordFallback(Fallback reason)
 {
     auto &s = Settings::instance();
-    s.set("liveAttempts", attempts() + 1);
-    const QString key = "liveFallback_" + fallbackKey(reason);
-    s.set(key, s.value(key, 0).toInt() + 1);
-    s.set("liveConsecutiveFailures", consecutiveFailures() + 1);
-    s.set("liveLastFailureAt", double(QDateTime::currentSecsSinceEpoch()));
+    s.set(key("liveAttempts"), attempts() + 1);
+    const QString k = key("liveFallback_" + fallbackKey(reason));
+    s.set(k, s.value(k, 0).toInt() + 1);
+    s.set(key("liveConsecutiveFailures"), consecutiveFailures() + 1);
+    s.set(key("liveLastFailureAt"), double(QDateTime::currentSecsSinceEpoch()));
 }
 
-int LiveStats::attempts() const { return Settings::instance().value("liveAttempts", 0).toInt(); }
-int LiveStats::successes() const { return Settings::instance().value("liveSuccesses", 0).toInt(); }
-int LiveStats::consecutiveFailures() const { return Settings::instance().value("liveConsecutiveFailures", 0).toInt(); }
-void LiveStats::clearStreak() { Settings::instance().set("liveConsecutiveFailures", 0); }
+int LiveStats::attempts() const { return Settings::instance().value(key("liveAttempts"), 0).toInt(); }
+int LiveStats::successes() const { return Settings::instance().value(key("liveSuccesses"), 0).toInt(); }
+int LiveStats::consecutiveFailures() const { return Settings::instance().value(key("liveConsecutiveFailures"), 0).toInt(); }
+void LiveStats::clearStreak() { Settings::instance().set(key("liveConsecutiveFailures"), 0); }
 
 bool LiveStats::shouldStopTrying() const
 {
     if (consecutiveFailures() < failureLimit) return false;
-    const double last = Settings::instance().value("liveLastFailureAt", 0.0).toDouble();
+    const double last = Settings::instance().value(key("liveLastFailureAt"), 0.0).toDouble();
     return double(QDateTime::currentSecsSinceEpoch()) - last < retryAfter;
 }
 
@@ -107,7 +108,7 @@ QString LiveStats::summary() const
         Fallback worst = Fallback::NeverOpened;
         int worstCount = 0;
         for (auto f : {Fallback::NeverOpened, Fallback::DroppedMidSession, Fallback::Truncated, Fallback::NoFinal}) {
-            const int c = Settings::instance().value("liveFallback_" + fallbackKey(f), 0).toInt();
+            const int c = Settings::instance().value(key("liveFallback_" + fallbackKey(f)), 0).toInt();
             if (c > worstCount) { worst = f; worstCount = c; }
         }
         if (worstCount > 0) {
@@ -158,7 +159,7 @@ QString LiveSession::endpoint()
 // ================================================================ Session
 
 LiveSession::LiveSession(const QString &apiKey, LiveSetup setup, double ringSeconds, QObject *parent)
-    : QObject(parent)
+    : LiveStream(parent)
     , m_apiKey(apiKey)
     , m_setup(std::move(setup))
     , m_ring(ringSeconds)
@@ -403,10 +404,14 @@ void LiveSession::close()
 
 // ================================================================ Transcriber
 
-LiveTranscriber::LiveTranscriber(LiveSession *session, DictationContext context, QObject *parent)
+LiveTranscriber::LiveTranscriber(LiveStream *session, DictationContext context, QString modelID,
+                                 FormattingPolicy policy, LiveStats stats, QObject *parent)
     : QObject(parent)
     , m_session(session)
     , m_context(std::move(context))
+    , m_modelID(std::move(modelID))
+    , m_policy(policy)
+    , m_stats(std::move(stats))
 {
     m_session->setParent(this);
 }
@@ -414,22 +419,46 @@ LiveTranscriber::LiveTranscriber(LiveSession *session, DictationContext context,
 LiveTranscriber *LiveTranscriber::create(const DictationContext &context, double ringSeconds, QObject *parent)
 {
     const TranscriptionOptions options = context.options.value_or(Settings::instance().transcriptionOptions());
-    if (options.provider != TranscriptionProvider::Gemini || !options.live || options.legacy) return nullptr;
-    LiveStats stats;
-    if (stats.shouldStopTrying()) {
-        qCInfo(lcTranscription) << "live disabled for now after" << stats.consecutiveFailures()
-                                << QString("consecutive failures — uploading instead");
-        return nullptr;
-    }
-    const QString key = SecretStore::instance().geminiKey();
-    if (key.isEmpty()) return nullptr;
-    LiveSetup setup;
-    setup.smart = options.formatting.nativeSmart;
-    setup.customVocabulary = DictionaryStore::instance().vocabulary();
-    auto *session = new LiveSession(key, setup, ringSeconds);
     DictationContext ctx = context;
     ctx.options = options;
-    return new LiveTranscriber(session, ctx, parent);
+
+    if (options.provider == TranscriptionProvider::Gemini) {
+        if (!options.live || options.legacy) return nullptr;
+        LiveStats stats;
+        if (stats.shouldStopTrying()) {
+            qCInfo(lcTranscription) << "Gemini live disabled for now after" << stats.consecutiveFailures()
+                                    << QString("consecutive failures — uploading instead");
+            return nullptr;
+        }
+        const QString key = SecretStore::instance().geminiKey();
+        if (key.isEmpty()) return nullptr;
+        LiveSetup setup;
+        setup.smart = options.formatting.nativeSmart;
+        setup.customVocabulary = DictionaryStore::instance().vocabulary();
+        auto *session = new LiveSession(key, setup, ringSeconds);
+        const QString modelID = "gemini-3.5-transcribe-live/" + modeKey(options.formatting.mode());
+        return new LiveTranscriber(session, std::move(ctx), modelID, options.formatting, std::move(stats), parent);
+    }
+
+    if (options.provider == TranscriptionProvider::ElevenLabs) {
+        if (!options.elevenLabsLive) return nullptr;
+        LiveStats stats(QStringLiteral("elevenLabs_"));
+        if (stats.shouldStopTrying()) {
+            qCInfo(lcTranscription) << "ElevenLabs live disabled for now after" << stats.consecutiveFailures()
+                                    << QString("consecutive failures — uploading instead");
+            return nullptr;
+        }
+        const QString key = SecretStore::instance().elevenLabsKey();
+        if (key.isEmpty()) return nullptr;
+        const bool runCleanup = options.elevenLabsCleanupPass && !SecretStore::instance().geminiKey().isEmpty();
+        const QStringList terms = DictionaryStore::instance().sanitizedVocabulary();
+        auto *session = new ElevenLabsLiveSession(key, !runCleanup, terms, ringSeconds);
+        const QString modelID = QStringLiteral("elevenlabs/") + ElevenLabsClient::liveModel;
+        const FormattingPolicy policy{false, runCleanup};
+        return new LiveTranscriber(session, std::move(ctx), modelID, policy, std::move(stats), parent);
+    }
+
+    return nullptr;
 }
 
 void LiveTranscriber::begin(std::function<void(bool)> cb)
@@ -474,15 +503,15 @@ void LiveTranscriber::finish(double deadline, qint64 framesWritten, const QStrin
         }
         const auto options = *self->m_context.options;
         QByteArray flacAudio;
-        if (options.formatting.cleanupPass && !audioPath.isEmpty()) {
+        if (self->m_policy.cleanupPass && !audioPath.isEmpty()) {
             QString flacErr;
             flacAudio = encodeFLACFromWav(audioPath, &flacErr);
             if (flacAudio.isEmpty())
                 qCInfo(lcTranscription) << "live cleanup without audio: FLAC encode failed (" << flacErr << ")";
         }
         TranscriptionService::instance().finishTranscript(
-            outcome.text, self->m_context, "gemini-3.5-transcribe-live/" + modeKey(options.formatting.mode()),
-            options.formatting, options.geminiConfig, flacAudio, audioDuration, token ? token : makeToken(),
+            outcome.text, self->m_context, self->m_modelID,
+            self->m_policy, options.geminiConfig, flacAudio, audioDuration, token ? token : makeToken(),
             [cb](TranscriptionResult r) { cb({FinishOutcome::Kind::Completed, std::move(r)}); });
     });
 }

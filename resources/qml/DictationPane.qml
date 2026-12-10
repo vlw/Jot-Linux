@@ -5,21 +5,31 @@ import QtQuick.Layouts
 PaneScroll {
     id: pane
     property int r: jot.rev
-    readonly property bool mai: (r, jot.setting("transcriptionProvider") === "mai")
+    readonly property string provider: (r, String(jot.setting("transcriptionProvider") || "gemini"))
+    readonly property bool mai: provider === "mai"
+    readonly property bool elevenLabs: provider === "elevenlabs"
+    readonly property bool gemini: provider === "gemini"
     readonly property bool legacy: (r, jot.setting("legacyTranscribeEndpoint"))
+    readonly property bool activeCleanup: (r, elevenLabs ? jot.setting("elevenLabsCleanupPass") : jot.setting("smartCleanupPass"))
 
     JSection {
         theme: pane.theme
         footer: pane.mai
             ? qsTr("MAI sends audio through OpenRouter to Azure after you release the key. No Live streaming or extra Gemini cleanup. Changes apply to the next dictation or retry.")
+            : pane.elevenLabs
+            ? qsTr("ElevenLabs Scribe v3 supports Russian and English code-switching with Live streaming and optional Google audio-aware cleanup. Changes apply to the next dictation or retry.")
             : qsTr("Gemini can stream while you speak with Live enabled. Your Gemini settings are saved separately. Changes apply to the next dictation or retry.")
         JRow {
             theme: pane.theme
             label: qsTr("Transcription service")
             JPicker {
                 theme: pane.theme
-                options: [{ text: "Gemini", value: "gemini" }, { text: "MAI-Transcribe-2", value: "mai" }]
-                current: (pane.r, jot.setting("transcriptionProvider"))
+                options: [
+                    { text: "Gemini", value: "gemini" },
+                    { text: "ElevenLabs Scribe v3", value: "elevenlabs" },
+                    { text: "MAI-Transcribe-2", value: "mai" }
+                ]
+                current: pane.provider
                 onPicked: v => jot.setSetting("transcriptionProvider", v)
             }
         }
@@ -88,7 +98,7 @@ PaneScroll {
 
     JSection {
         theme: pane.theme
-        visible: !pane.mai
+        visible: pane.gemini
         footer: qsTr("Removes filler words and applies self-corrections (\"at 2 — actually 3\") as it transcribes. Turn both this and text cleanup off for word-for-word dictation.")
         JRow {
             theme: pane.theme
@@ -99,16 +109,20 @@ PaneScroll {
 
     JSection {
         theme: pane.theme
-        visible: !pane.mai
+        visible: pane.gemini || pane.elevenLabs
         footer: qsTr("Shortens filler and repeated ideas while keeping your meaning, uncertainty, names and numbers. The model listens to the recording again and fixes misheard words and endings. Uses one extra Gemini request; if an edit fails validation or times out, the original transcript is kept. Every finished transcript stays on the clipboard, even if automatic insertion fails.")
         JRow {
             theme: pane.theme
-            label: qsTr("Remove repetition and tidy up text")
-            JSwitch { theme: pane.theme; checked: (pane.r, jot.setting("smartCleanupPass")); onToggled: v => jot.setSetting("smartCleanupPass", v) }
+            label: pane.elevenLabs ? qsTr("Google text cleanup") : qsTr("Remove repetition and tidy up text")
+            JSwitch {
+                theme: pane.theme
+                checked: pane.activeCleanup
+                onToggled: v => jot.setSetting(pane.elevenLabs ? "elevenLabsCleanupPass" : "smartCleanupPass", v)
+            }
         }
         JRow {
             theme: pane.theme
-            visible: (pane.r, jot.setting("smartCleanupPass"))
+            visible: pane.activeCleanup
             label: qsTr("Cleanup model")
             JPicker {
                 theme: pane.theme
@@ -129,6 +143,16 @@ PaneScroll {
                 onPicked: v => jot.setSetting("cleanupModelOverride", v)
             }
         }
+        Text {
+            Layout.leftMargin: 12
+            Layout.bottomMargin: 8
+            visible: pane.elevenLabs && pane.activeCleanup && !(pane.r, jot.geminiKeyStored())
+            text: qsTr("Add a Gemini API key in Settings → Advanced — cleanup won't run without it.")
+            font: pane.theme.labelSmall
+            color: pane.theme.error
+            wrapMode: Text.WordWrap
+            Layout.fillWidth: true
+        }
     }
 
     JSection {
@@ -136,9 +160,9 @@ PaneScroll {
         header: qsTr("Experimental")
         footer: {
             pane.r
-            if (pane.mai) return qsTr("Live is available only with Gemini. Your Live setting is preserved when you use MAI.")
-            if (pane.legacy) return qsTr("Live transcription is unavailable while the legacy transcription endpoint is on in Advanced.")
-            var base = qsTr("Loud rooms judges your voice against the actual room noise instead of a fixed level. Live streams your voice as you speak instead of uploading at the end, then applies the same text cleanup. If the connection stumbles it falls back to the saved recording. These experiments are off by default.")
+            if (pane.mai) return qsTr("Live is available with Gemini and ElevenLabs. Your Live setting is preserved when you use MAI.")
+            if (pane.gemini && pane.legacy) return qsTr("Live transcription is unavailable while the legacy transcription endpoint is on in Advanced.")
+            var base = qsTr("Loud rooms judges your voice against the actual room noise instead of a fixed level. Live streams your voice as you speak instead of uploading at the end, then applies the same text cleanup. If the connection stumbles it falls back to the saved recording.")
             var summary = jot.liveSummary()
             return summary ? base + "\n" + summary : base
         }
@@ -150,12 +174,12 @@ PaneScroll {
         JRow {
             theme: pane.theme
             label: qsTr("Live transcription")
-            enabled: !pane.mai && !pane.legacy
+            enabled: pane.elevenLabs || (pane.gemini && !pane.legacy)
             JSwitch {
                 theme: pane.theme
-                enabled: !pane.mai && !pane.legacy
-                checked: (pane.r, jot.setting("liveTranscription"))
-                onToggled: v => jot.setSetting("liveTranscription", v)
+                enabled: pane.elevenLabs || (pane.gemini && !pane.legacy)
+                checked: (pane.r, pane.elevenLabs ? jot.setting("elevenLabsLive") : jot.setting("liveTranscription"))
+                onToggled: v => jot.setSetting(pane.elevenLabs ? "elevenLabsLive" : "liveTranscription", v)
             }
         }
     }

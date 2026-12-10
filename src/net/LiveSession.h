@@ -66,6 +66,7 @@ public:
     enum class Fallback { NeverOpened, DroppedMidSession, Truncated, NoFinal };
     static constexpr int failureLimit = 3;
     static constexpr double retryAfter = 10 * 60;
+    explicit LiveStats(QString prefix = {}) : m_prefix(std::move(prefix)) {}
     void recordSuccess();
     void recordFallback(Fallback reason);
     int attempts() const;
@@ -75,34 +76,53 @@ public:
     void clearStreak();
     QString summary() const;
     static Fallback classify(const QString &why);
+
+private:
+    QString key(const QString &name) const { return m_prefix + name; }
+    QString m_prefix;
 };
 
-class LiveSession : public QObject {
+/// Common interface for Gemini Live and ElevenLabs Scribe v3 Live streaming sessions.
+class LiveStream : public QObject {
+    Q_OBJECT
+public:
+    using QObject::QObject;
+    ~LiveStream() override = default;
+
+    /// Thread-safe: called from the capture thread.
+    virtual void enqueue(const QByteArray &pcm) = 0;
+    virtual void begin(std::function<void(bool ok, QString why)> cb, double setupTimeout = 5.0) = 0;
+    virtual void finish(double deadline, std::function<void(LiveOutcome)> cb) = 0;
+    virtual void abort() = 0;
+    virtual qint64 acceptedBytes() const = 0;
+
+signals:
+    void partial(const QString &text);
+};
+
+class LiveSession : public LiveStream {
     Q_OBJECT
 public:
     LiveSession(const QString &apiKey, LiveSetup setup, double ringSeconds = 8.0, QObject *parent = nullptr);
     ~LiveSession() override;
 
     /// Thread-safe: called from the capture thread.
-    void enqueue(const QByteArray &pcm);
+    void enqueue(const QByteArray &pcm) override;
 
     /// Opens the socket, sends setup, waits (bounded) for setupComplete.
-    void begin(std::function<void(bool ok, QString why)> cb, double setupTimeout = 5.0);
+    void begin(std::function<void(bool ok, QString why)> cb, double setupTimeout = 5.0) override;
 
     /// Ends activity and waits for ACTIVITY_END confirming the final transcript.
-    void finish(double deadline, std::function<void(LiveOutcome)> cb);
-    void abort();
+    void finish(double deadline, std::function<void(LiveOutcome)> cb) override;
+    void abort() override;
 
-    qint64 acceptedBytes() const { return m_ring.acceptedBytes(); }
+    qint64 acceptedBytes() const override { return m_ring.acceptedBytes(); }
     bool didSetup() const { return m_didSetup; }
 
     static std::optional<LiveEvent> decodeFrame(const QByteArray &data);
     static inline const QString setupIncompleteReason = QStringLiteral("setup never completed");
     static inline const QString cancelledReason = QStringLiteral("cancelled");
     static QString endpoint();
-
-signals:
-    void partial(const QString &text);
 
 private slots:
     void pump();
@@ -150,12 +170,15 @@ public:
     void finish(double deadline, qint64 framesWritten, const QString &audioPath, std::optional<double> audioDuration,
                 CancelToken token, std::function<void(FinishOutcome)> cb);
     void abort() { m_session->abort(); }
-    LiveSession *session() const { return m_session; }
+    LiveStream *session() const { return m_session; }
 
 private:
-    LiveTranscriber(LiveSession *session, DictationContext context, QObject *parent);
-    LiveSession *m_session;
+    LiveTranscriber(LiveStream *session, DictationContext context, QString modelID,
+                    FormattingPolicy policy, LiveStats stats, QObject *parent);
+    LiveStream *m_session;
     DictationContext m_context;
+    QString m_modelID;
+    FormattingPolicy m_policy;
     LiveStats m_stats;
 };
 

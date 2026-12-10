@@ -42,8 +42,10 @@ void Settings::remove(const QString &key)
 
 TranscriptionProvider Settings::transcriptionProvider() const
 {
-    return value("transcriptionProvider", "gemini").toString() == "mai" ? TranscriptionProvider::MAI
-                                                                         : TranscriptionProvider::Gemini;
+    const QString raw = value("transcriptionProvider", "gemini").toString();
+    if (raw == "mai") return TranscriptionProvider::MAI;
+    if (raw == "elevenlabs") return TranscriptionProvider::ElevenLabs;
+    return TranscriptionProvider::Gemini;
 }
 
 TranscriptionOptions Settings::transcriptionOptions() const
@@ -53,6 +55,8 @@ TranscriptionOptions Settings::transcriptionOptions() const
     o.maiStyle = maiStyle();
     o.geminiConfig = geminiConfig();
     o.formatting = formattingPolicy();
+    o.elevenLabsCleanupPass = elevenLabsCleanupPass();
+    o.elevenLabsLive = elevenLabsLive();
     o.legacy = usesLegacyTranscribeEndpoint();
     o.live = liveTranscriptionActive();
     return o;
@@ -60,8 +64,12 @@ TranscriptionOptions Settings::transcriptionOptions() const
 
 bool Settings::hasSelectedAPIKey() const
 {
-    return transcriptionProvider() == TranscriptionProvider::Gemini ? !SecretStore::instance().geminiKey().isEmpty()
-                                                                    : !SecretStore::instance().openRouterKey().isEmpty();
+    switch (transcriptionProvider()) {
+    case TranscriptionProvider::Gemini: return !SecretStore::instance().geminiKey().isEmpty();
+    case TranscriptionProvider::MAI: return !SecretStore::instance().openRouterKey().isEmpty();
+    case TranscriptionProvider::ElevenLabs: return !SecretStore::instance().elevenLabsKey().isEmpty();
+    }
+    return false;
 }
 
 QString Settings::usableEndpointURL(const QString &raw)

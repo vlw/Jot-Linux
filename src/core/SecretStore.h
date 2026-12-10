@@ -14,8 +14,10 @@ public:
 
     QString geminiKey();
     QString openRouterKey();
+    QString elevenLabsKey();
     bool setGeminiKey(const QString &key);       // empty = delete
     bool setOpenRouterKey(const QString &key);   // empty = delete
+    bool setElevenLabsKey(const QString &key);   // empty = delete
     bool available();
     QString lastError() const { return m_lastError; }
 
@@ -34,8 +36,8 @@ private:
     QString m_session;
     QString m_lastError;
     // Cache so the hot path (every dictation) never round-trips D-Bus.
-    QString m_cacheGemini, m_cacheOpenRouter;
-    bool m_loadedGemini = false, m_loadedOpenRouter = false;
+    QString m_cacheGemini, m_cacheOpenRouter, m_cacheElevenLabs;
+    bool m_loadedGemini = false, m_loadedOpenRouter = false, m_loadedElevenLabs = false;
 };
 
 } // namespace jot

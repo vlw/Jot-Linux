@@ -3,6 +3,7 @@
 
 #include "core/TextPipeline.h"
 #include "core/Types.h"
+#include "net/ElevenLabs.h"
 #include "net/GeminiClient.h"
 #include "net/LiveSession.h"
 #include "net/TranscriptionService.h"
@@ -156,6 +157,49 @@ private slots:
         QVERIFY(d.isLive());
         // Stays live once triggered
         QVERIFY(d.ingest(0.0f, 0.04));
+    }
+
+    void elevenLabsProtocolHelpers()
+    {
+        // Keyterms sanitization: strips newlines, caps length (50) and word count (5)
+        const QStringList terms = {
+            "  Jot\nLinux  ",
+            "",
+            QString(55, 'a'),
+            "one two three four five six",
+            "T3 Code",
+        };
+        QCOMPARE(ElevenLabsClient::sanitizeKeyterms(terms), QStringList({"Jot Linux", "T3 Code"}));
+
+        // Live URL includes model, languages, manual commit, no_verbatim, keyterms, and NEVER a key
+        const QUrl url = ElevenLabsClient::liveEndpointUrl(false, {"Jot", "PipeWire"});
+        QCOMPARE(url.scheme(), QStringLiteral("wss"));
+        QVERIFY(url.query().contains("model_id=scribe_v3_live"));
+        QVERIFY(url.query().contains("no_verbatim=false"));
+        QVERIFY(url.query().contains("keyterms=Jot"));
+        QVERIFY(url.query().contains("keyterms=PipeWire"));
+        QVERIFY(!url.query().contains("api-key"));
+
+        // Live frame decoding
+        auto ev = ElevenLabsClient::decodeLiveFrame(R"({"message_type":"session_started"})");
+        QVERIFY(ev && ev->kind == ElevenLabsLiveEvent::Kind::SessionStarted);
+        ev = ElevenLabsClient::decodeLiveFrame(R"({"message_type":"committed_transcript","text":"Привет"})");
+        QVERIFY(ev && ev->kind == ElevenLabsLiveEvent::Kind::Committed && ev->text == "Привет");
+        ev = ElevenLabsClient::decodeLiveFrame(R"({"message_type":"quota_exceeded","error":"out of credits"})");
+        QVERIFY(ev && ev->kind == ElevenLabsLiveEvent::Kind::Failed);
+
+        // Subscription & HTTP status mapping
+        auto sub = ElevenLabsClient::parseSubscription(
+            R"({"character_count":10000,"character_limit":10000,"can_extend_character_limit":false})");
+        QVERIFY(sub.has_value());
+        QCOMPARE(sub->remaining, 0);
+        QCOMPARE(sub->limit, 10000);
+        QVERIFY(!sub->canExtend);
+
+        auto err = ElevenLabsClient::mapHttpStatus(401, R"({"detail":{"status":"quota_exceeded"}})");
+        QCOMPARE(err.kind, TranscriptionErrorKind::RateLimitedDaily);
+        err = ElevenLabsClient::mapHttpStatus(401, R"({"detail":{"status":"invalid_api_key"}})");
+        QCOMPARE(err.kind, TranscriptionErrorKind::Auth);
     }
 };
 

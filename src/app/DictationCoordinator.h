@@ -18,7 +18,7 @@ namespace jot {
 
 class AudioCapture;
 class LiveTranscriber;
-class LiveSession;
+class LiveStream;
 struct AudioCaptureResult;
 
 class DictationCoordinator : public QObject {
@@ -115,7 +115,7 @@ private:
     QPointer<LiveTranscriber> m_live;
     struct SinkHolder {
         QMutex lock;
-        LiveSession *target = nullptr;
+        LiveStream *target = nullptr;
         void push(const QByteArray &pcm);
     };
     std::shared_ptr<SinkHolder> m_sinkHolder;

@@ -1,5 +1,6 @@
 // Port of Jot (Apache-2.0, Copyright 2026 Google LLC) to Linux/Qt.
 #include "TranscriptionService.h"
+#include "ElevenLabs.h"
 #include "GeminiClient.h"
 #include "../core/DictionaryStore.h"
 #include "../core/SecretStore.h"
@@ -93,10 +94,32 @@ void TranscriptionService::attempt(const QString &audioPath, double duration, co
 void TranscriptionService::transcribeOnce(const QString &audioPath, double duration, const DictationContext &context,
                                           const TranscriptionOptions &options, CancelToken token, ResultCallback cb)
 {
-    if (options.provider == TranscriptionProvider::Gemini)
+    switch (options.provider) {
+    case TranscriptionProvider::Gemini:
         geminiTranscribe(audioPath, duration, context, options, token, cb);
-    else
+        return;
+    case TranscriptionProvider::ElevenLabs:
+        elevenLabsTranscribe(audioPath, duration, context, options, token, cb);
+        return;
+    case TranscriptionProvider::MAI:
         maiTranscribe(audioPath, duration, options.maiStyle, token, cb);
+        return;
+    }
+}
+
+void TranscriptionService::elevenLabsTranscribe(const QString &audioPath, double duration, const DictationContext &context,
+                                                const TranscriptionOptions &options, CancelToken token, ResultCallback cb)
+{
+    const bool runCleanup = options.elevenLabsCleanupPass && !SecretStore::instance().geminiKey().isEmpty();
+    if (runCleanup) warmCleanupConnection();
+    ElevenLabsClient::instance().transcribeRaw(audioPath, duration, !runCleanup, token,
+                                               [=, this](const QString &text, const QByteArray &flac, const TranscriptionError &err) {
+        if (!err.ok()) { cb({}, err); return; }
+        const FormattingPolicy policy{false, runCleanup};
+        const QString modelID = QStringLiteral("elevenlabs/") + ElevenLabsClient::batchModel;
+        finishTranscript(text, context, modelID, policy, options.geminiConfig, flac, duration, token,
+                         [cb](TranscriptionResult r) { cb(r, {}); });
+    });
 }
 
 void TranscriptionService::geminiTranscribe(const QString &audioPath, double duration, const DictationContext &context,

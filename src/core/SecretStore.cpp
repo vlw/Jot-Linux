@@ -223,6 +223,15 @@ QString SecretStore::openRouterKey()
     return m_cacheOpenRouter;
 }
 
+QString SecretStore::elevenLabsKey()
+{
+    if (!m_loadedElevenLabs) {
+        m_cacheElevenLabs = load("elevenlabs");
+        m_loadedElevenLabs = !m_session.isEmpty();
+    }
+    return m_cacheElevenLabs;
+}
+
 bool SecretStore::setGeminiKey(const QString &key)
 {
     const QString k = key.trimmed();
@@ -238,6 +247,15 @@ bool SecretStore::setOpenRouterKey(const QString &key)
     const bool ok = k.isEmpty() ? remove("openrouter") : store("openrouter", "Jot — OpenRouter API key", k);
     if (ok) { m_cacheOpenRouter = k; m_loadedOpenRouter = true; }
     emit keyChanged("openrouter");
+    return ok;
+}
+
+bool SecretStore::setElevenLabsKey(const QString &key)
+{
+    const QString k = key.trimmed();
+    const bool ok = k.isEmpty() ? remove("elevenlabs") : store("elevenlabs", "Jot — ElevenLabs API key", k);
+    if (ok) { m_cacheElevenLabs = k; m_loadedElevenLabs = true; }
+    emit keyChanged("elevenlabs");
     return ok;
 }
 

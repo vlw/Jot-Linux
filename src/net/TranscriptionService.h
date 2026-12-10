@@ -53,6 +53,8 @@ private:
                         const TranscriptionOptions &options, CancelToken token, ResultCallback cb);
     void geminiTranscribe(const QString &audioPath, double duration, const DictationContext &context,
                           const TranscriptionOptions &options, CancelToken token, ResultCallback cb);
+    void elevenLabsTranscribe(const QString &audioPath, double duration, const DictationContext &context,
+                              const TranscriptionOptions &options, CancelToken token, ResultCallback cb);
     void maiTranscribe(const QString &audioPath, double duration, MAIStyle style, CancelToken token, ResultCallback cb);
     void cleanupOrFallback(const QString &raw, const QByteArray &flacAudio, std::optional<double> audioDuration,
                            const GeminiConfig &config, CancelToken token,

@@ -222,7 +222,7 @@ void DictationCoordinator::startCapture(const QUuid &sessionID)
     m_liveActiveForSession = live != nullptr;
     std::function<void(const QByteArray &)> sink;
     if (live) {
-        LiveSession *raw = live->session();
+        LiveStream *raw = live->session();
         // Called on the capture thread. The holder is cleared (under its lock)
         // before the live session is torn down, so a late chunk never lands on a
         // deleted session.
@@ -230,7 +230,7 @@ void DictationCoordinator::startCapture(const QUuid &sessionID)
         m_sinkHolder->target = raw;
         auto holder = m_sinkHolder;
         sink = [holder](const QByteArray &pcm) { holder->push(pcm); };
-        connect(raw, &LiveSession::partial, this, [this, sessionID](const QString &text) {
+        connect(raw, &LiveStream::partial, this, [this, sessionID](const QString &text) {
             if (m_session && m_session->id == sessionID) m_lastInterim = text;
         });
         live->begin([this, sessionID](bool ok) {
@@ -392,7 +392,9 @@ void DictationCoordinator::completeFinalize(const QUuid &sessionID, const AudioC
     };
 
     if (m_liveActiveForSession && m_live) {
-        if (context.options && context.options->formatting.cleanupPass)
+        if (context.options && (context.options->formatting.cleanupPass
+                                || (context.options->provider == TranscriptionProvider::ElevenLabs
+                                    && context.options->elevenLabsCleanupPass)))
             TranscriptionService::instance().warmCleanupConnection();
         QPointer<LiveTranscriber> live = m_live;
         live->finish(TimeoutPolicy::liveFinal, result.framesWritten, audioPath, duration, token,

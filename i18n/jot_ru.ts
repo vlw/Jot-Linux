@@ -80,6 +80,42 @@ This is not an officially supported Google product.</source>
         <translation>Получить ключ в Google AI Studio</translation>
     </message>
     <message>
+        <source>ElevenLabs API key — Scribe v3</source>
+        <translation>Ключ API ElevenLabs — Scribe v3</translation>
+    </message>
+    <message>
+        <source>Stored separately in your desktop's secret store (KWallet) and sent only to ElevenLabs. Scoped speech-to-text keys are supported.</source>
+        <translation>Хранится отдельно в системном хранилище (KWallet) и отправляется только в ElevenLabs. Поддерживаются ограниченные ключи только с правом speech-to-text.</translation>
+    </message>
+    <message>
+        <source>ElevenLabs API key</source>
+        <translation>Ключ API ElevenLabs</translation>
+    </message>
+    <message>
+        <source>Paste your ElevenLabs key</source>
+        <translation>Вставьте ключ ElevenLabs</translation>
+    </message>
+    <message>
+        <source>Checking ElevenLabs…</source>
+        <translation>Проверяю ElevenLabs…</translation>
+    </message>
+    <message>
+        <source>Remove ElevenLabs Key</source>
+        <translation>Удалить ключ ElevenLabs</translation>
+    </message>
+    <message>
+        <source>ElevenLabs key removed</source>
+        <translation>Ключ ElevenLabs удалён</translation>
+    </message>
+    <message>
+        <source>Could not remove the ElevenLabs key from the wallet</source>
+        <translation>Не удалось удалить ключ ElevenLabs из бумажника</translation>
+    </message>
+    <message>
+        <source>ElevenLabs API keys</source>
+        <translation>Ключи API ElevenLabs</translation>
+    </message>
+    <message>
         <source>OpenRouter API key — MAI</source>
         <translation>Ключ API OpenRouter — MAI</translation>
     </message>
@@ -163,6 +199,10 @@ This is not an officially supported Google product.</source>
         <translation>MAI отправляет аудио через OpenRouter в Azure после отпускания клавиши. Без Live-стриминга и дополнительной очистки Gemini. Изменения применяются к следующей диктовке или повтору.</translation>
     </message>
     <message>
+        <source>ElevenLabs Scribe v3 supports Russian and English code-switching with Live streaming and optional Google audio-aware cleanup. Changes apply to the next dictation or retry.</source>
+        <translation>ElevenLabs Scribe v3 поддерживает русскую и английскую речь с Live-стримингом и опциональной очисткой Google со звуком. Изменения применятся к следующей диктовке или повтору.</translation>
+    </message>
+    <message>
         <source>Gemini can stream while you speak with Live enabled. Your Gemini settings are saved separately. Changes apply to the next dictation or retry.</source>
         <translation>С включённым Live Gemini получает звук прямо во время речи. Настройки Gemini сохраняются отдельно. Изменения применяются к следующей диктовке или повтору.</translation>
     </message>
@@ -227,6 +267,10 @@ This is not an officially supported Google product.</source>
         <translation>Убирать повторы и приводить текст в порядок</translation>
     </message>
     <message>
+        <source>Google text cleanup</source>
+        <translation>Очистка текста через Google</translation>
+    </message>
+    <message>
         <source>Cleanup model</source>
         <translation>Модель очистки</translation>
     </message>
@@ -251,20 +295,24 @@ This is not an officially supported Google product.</source>
         <translation>%1 — задано в «Дополнительно»</translation>
     </message>
     <message>
+        <source>Add a Gemini API key in Settings → Advanced — cleanup won't run without it.</source>
+        <translation>Добавьте ключ Gemini в Настройки → Дополнительно — без него очистка не запустится.</translation>
+    </message>
+    <message>
         <source>Experimental</source>
         <translation>Экспериментальное</translation>
     </message>
     <message>
-        <source>Live is available only with Gemini. Your Live setting is preserved when you use MAI.</source>
-        <translation>Live доступен только с Gemini. При использовании MAI настройка Live сохраняется.</translation>
+        <source>Live is available with Gemini and ElevenLabs. Your Live setting is preserved when you use MAI.</source>
+        <translation>Live доступен для Gemini и ElevenLabs. Настройка Live сохраняется, когда выбран MAI.</translation>
+    </message>
+    <message>
+        <source>Loud rooms judges your voice against the actual room noise instead of a fixed level. Live streams your voice as you speak instead of uploading at the end, then applies the same text cleanup. If the connection stumbles it falls back to the saved recording.</source>
+        <translation>Шумные помещения оценивают голос относительно реального фона комнаты, а не фиксированного порога. Live передаёт голос по мере речи вместо загрузки в конце и применяет ту же очистку текста. При сбое связи используется сохранённая запись.</translation>
     </message>
     <message>
         <source>Live transcription is unavailable while the legacy transcription endpoint is on in Advanced.</source>
         <translation>Live недоступен, пока в «Дополнительно» включён прежний эндпоинт распознавания.</translation>
-    </message>
-    <message>
-        <source>Loud rooms judges your voice against the actual room noise instead of a fixed level. Live streams your voice as you speak instead of uploading at the end, then applies the same text cleanup. If the connection stumbles it falls back to the saved recording. These experiments are off by default.</source>
-        <translation>«Шумная комната» сравнивает ваш голос с реальным шумом вокруг, а не с фиксированным порогом. Live передаёт голос во время речи, а не загружает запись в конце, и затем применяет ту же очистку текста. Если связь подведёт, Jot распознает сохранённую запись. По умолчанию эти эксперименты выключены.</translation>
     </message>
     <message>
         <source>Better hearing in loud rooms</source>
@@ -885,6 +933,10 @@ they're spelled right in every dictation.</source>
         <translation>Баланс OpenRouter исчерпан — пополните его. Сохранено в Историю</translation>
     </message>
     <message>
+        <source>ElevenLabs credits exhausted — add credits. Saved to History</source>
+        <translation>Кредиты ElevenLabs исчерпаны — пополните баланс. Сохранено в Историю</translation>
+    </message>
+    <message>
         <source>Gemini quota or credits exhausted — check Google AI Studio. Saved to History</source>
         <translation>Квота или баланс Gemini исчерпаны — проверьте Google AI Studio. Сохранено в Историю</translation>
     </message>
@@ -943,6 +995,10 @@ they're spelled right in every dictation.</source>
     <message>
         <source>OpenRouter balance exhausted</source>
         <translation>Баланс OpenRouter исчерпан</translation>
+    </message>
+    <message>
+        <source>ElevenLabs credits exhausted</source>
+        <translation>Кредиты ElevenLabs исчерпаны</translation>
     </message>
     <message>
         <source>Gemini quota or credits exhausted</source>
@@ -1095,6 +1151,26 @@ they're spelled right in every dictation.</source>
     <message>
         <source>OpenRouter key is valid</source>
         <translation>Ключ OpenRouter действителен</translation>
+    </message>
+    <message>
+        <source>ElevenLabs credits exhausted — add credits. Saved key unchanged.</source>
+        <translation>Кредиты ElevenLabs исчерпаны — пополните баланс. Сохранённый ключ не изменён.</translation>
+    </message>
+    <message>
+        <source>ElevenLabs validation failed: %1. Saved key unchanged.</source>
+        <translation>Проверка ElevenLabs не прошла: %1. Сохранённый ключ не изменён.</translation>
+    </message>
+    <message>
+        <source>Could not save the ElevenLabs key to your wallet</source>
+        <translation>Не удалось сохранить ключ ElevenLabs в бумажник</translation>
+    </message>
+    <message>
+        <source>ElevenLabs key is valid (%1 of %2 credits left)</source>
+        <translation>Ключ ElevenLabs действителен (осталось %1 из %2 кредитов)</translation>
+    </message>
+    <message>
+        <source>ElevenLabs key is valid</source>
+        <translation>Ключ ElevenLabs действителен</translation>
     </message>
     <message>
         <source>Keep terms under 60 characters</source>

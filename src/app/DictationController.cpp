@@ -73,8 +73,7 @@ DictationController::DictationController(QObject *parent)
 
 QString DictationController::providerName(std::optional<TranscriptionProvider> provider) const
 {
-    const auto p = provider.value_or(Settings::instance().transcriptionProvider());
-    return p == TranscriptionProvider::MAI ? "MAI / OpenRouter" : "Gemini";
+    return providerServiceName(provider.value_or(Settings::instance().transcriptionProvider()));
 }
 
 QString DictationController::readyLine() const
@@ -118,7 +117,9 @@ void DictationController::start()
     connect(m_pill, &PillModel::cancelRequested, this, [this] { m_coordinator->handle(HotkeyIntent::Cancel); });
     connect(&settings, &Settings::changed, this, &DictationController::applySettingChange);
     connect(&SecretStore::instance(), &SecretStore::keyChanged, this, [this](const QString &account) {
-        applySettingChange(account == "gemini" ? "apiKey" : "openRouterKey");
+        if (account == "gemini") applySettingChange("apiKey");
+        else if (account == "elevenlabs") applySettingChange("elevenLabsKey");
+        else applySettingChange("openRouterKey");
     });
     connect(&settings, &Settings::smartFormattingAutoDegraded, this, [this] {
         auto &s = Settings::instance();
@@ -173,7 +174,7 @@ void DictationController::activateEngine()
         m_setupPoll.stop();
         if (!Settings::instance().hasSelectedAPIKey()) {
             m_tray->setStatusLine(QCoreApplication::translate("Jot", "Add your %1 API key in Settings → Advanced")
-                                      .arg(Settings::instance().transcriptionProvider() == TranscriptionProvider::MAI ? "OpenRouter" : "Gemini"));
+                                      .arg(providerKeyName(Settings::instance().transcriptionProvider())));
             m_tray->setVisual(TV::Attention);
         } else {
             m_tray->setStatusLine(readyLine());
@@ -202,7 +203,7 @@ void DictationController::reportSetupIncomplete()
         m_tray->setStatusLine(QCoreApplication::translate("Jot", "Connect your microphone to dictate"));
     else if (!s.hasSelectedAPIKey())
         m_tray->setStatusLine(QCoreApplication::translate("Jot", "Add your %1 API key in Settings → Advanced")
-                                  .arg(s.transcriptionProvider() == TranscriptionProvider::MAI ? "OpenRouter" : "Gemini"));
+                                  .arg(providerKeyName(s.transcriptionProvider())));
     else
         m_tray->setStatusLine(QCoreApplication::translate("Jot", "Finish setup to start dictating"));
     m_tray->setVisual(TV::Attention);
@@ -222,12 +223,12 @@ void DictationController::applySettingChange(const QString &key)
             m_pill->setIdle(Settings::instance().showIdleIndicator());
     } else if (key == "hotkeyCode" || key == "doubleTapLock" || key == "hotkeyBackend") {
         if (m_engineActive && Settings::instance().hasSelectedAPIKey()) m_tray->setStatusLine(readyLine());
-    } else if (key == "apiKey" || key == "openRouterKey" || key == "transcriptionProvider") {
+    } else if (key == "apiKey" || key == "openRouterKey" || key == "elevenLabsKey" || key == "transcriptionProvider") {
         if (Settings::instance().hasSelectedAPIKey()) {
             activateEngine();
         } else {
             m_tray->setStatusLine(QCoreApplication::translate("Jot", "Add your %1 API key in Settings → Advanced")
-                                      .arg(Settings::instance().transcriptionProvider() == TranscriptionProvider::MAI ? "OpenRouter" : "Gemini"));
+                                      .arg(providerKeyName(Settings::instance().transcriptionProvider())));
             m_tray->setVisual(TV::Attention);
         }
     }
@@ -407,8 +408,11 @@ QString DictationController::copyFor(DictationFailure failure) const
     case DictationFailure::NoMicrophone:
         return QCoreApplication::translate("Jot", "Microphone unavailable — connect %1").arg(MicrophoneManager::instance().selectedDisplayName());
     case DictationFailure::QuotaExhausted:
-        return provider == TranscriptionProvider::MAI ? QCoreApplication::translate("Jot", "OpenRouter balance exhausted — add credits. Saved to History")
-                                                      : QCoreApplication::translate("Jot", "Gemini quota or credits exhausted — check Google AI Studio. Saved to History");
+        if (provider == TranscriptionProvider::MAI)
+            return QCoreApplication::translate("Jot", "OpenRouter balance exhausted — add credits. Saved to History");
+        if (provider == TranscriptionProvider::ElevenLabs)
+            return QCoreApplication::translate("Jot", "ElevenLabs credits exhausted — add credits. Saved to History");
+        return QCoreApplication::translate("Jot", "Gemini quota or credits exhausted — check Google AI Studio. Saved to History");
     case DictationFailure::Timeout:
         return QCoreApplication::translate("Jot", "%1 didn't answer in %2 s — saved to History, use Retry there")
             .arg(name).arg(int(Settings::instance().transcriptionTimeoutSeconds()));
@@ -528,9 +532,12 @@ void DictationController::retryFromHistory(const DictationRecord &record)
             QString reason = QCoreApplication::translate("Jot", "%1 retry failed").arg(name);
             if (const auto f = m_queue->lastFailure()) {
                 if (f->kind == TranscriptionErrorKind::Auth) reason = QCoreApplication::translate("Jot", "Check your %1 key in Settings → Advanced").arg(name);
-                else if (f->kind == TranscriptionErrorKind::RateLimitedDaily)
-                    reason = m_queue->lastTranscriptionProvider() == TranscriptionProvider::MAI ? QCoreApplication::translate("Jot", "OpenRouter balance exhausted")
-                                                                                                 : QCoreApplication::translate("Jot", "Gemini quota or credits exhausted");
+                else if (f->kind == TranscriptionErrorKind::RateLimitedDaily) {
+                    const auto p = m_queue->lastTranscriptionProvider();
+                    reason = p == TranscriptionProvider::MAI ? QCoreApplication::translate("Jot", "OpenRouter balance exhausted")
+                           : p == TranscriptionProvider::ElevenLabs ? QCoreApplication::translate("Jot", "ElevenLabs credits exhausted")
+                           : QCoreApplication::translate("Jot", "Gemini quota or credits exhausted");
+                }
             }
             showNotice(QCoreApplication::translate("Jot", "%1 — previous transcript kept").arg(reason), 4.0);
             break;
@@ -542,10 +549,14 @@ void DictationController::retryFromHistory(const DictationRecord &record)
             const auto f = m_queue->lastFailure();
             if (f && f->kind == TranscriptionErrorKind::Auth)
                 showNotice(QCoreApplication::translate("Jot", "Check your %1 key in Settings → Advanced").arg(name), 4.0);
-            else
-                showNotice(m_queue->lastTranscriptionProvider() == TranscriptionProvider::MAI
+            else {
+                const auto p = m_queue->lastTranscriptionProvider();
+                showNotice(p == TranscriptionProvider::MAI
                                ? QCoreApplication::translate("Jot", "OpenRouter balance exhausted")
+                           : p == TranscriptionProvider::ElevenLabs
+                               ? QCoreApplication::translate("Jot", "ElevenLabs credits exhausted")
                                : QCoreApplication::translate("Jot", "Gemini quota or credits exhausted"), 4.0);
+            }
             break;
         }
         case RetryQueue::Outcome::AlreadyRetrying:
