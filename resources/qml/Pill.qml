@@ -74,13 +74,12 @@ Item {
             switch (capsule.contentState) {
             case "idleDot": return 116
             case "listening":
-                if (pill.micStatus !== "")
-                    return Math.max(pill.locked ? 312 : 244, Math.round(micStatusText.implicitWidth) + (pill.locked ? 180 : 96))
-                return pill.locked ? 312 : 244
-            case "processing": return pill.slow ? 264 : 176
+                return Math.ceil(8 + listeningRow.implicitWidth + (pill.locked ? 8 : 18))
+            case "processing":
+                return Math.ceil(8 + processingRow.implicitWidth + 18)
             case "success": return 48
-            case "notice": return noticeText.width + 40
-            case "error": return errorText.width + 16 + 8 + 32
+            case "notice": return Math.ceil(noticeText.width) + 36
+            case "error": return Math.ceil(errorRow.implicitWidth) + 32
             }
             return 48
         }
@@ -149,28 +148,14 @@ Item {
 
         // ---- listening
         Row {
-            anchors.centerIn: parent
-            spacing: 12
+            id: listeningRow
+            anchors.left: parent.left
+            anchors.leftMargin: 8
+            anchors.verticalCenter: parent.verticalCenter
+            spacing: 10
             visible: capsule.contentState === "listening"
             opacity: capsule.contentOpacity
-            // Cancel recording from the pill (Esc reaches the focused app by default).
-            Rectangle {
-                width: 32; height: 32; radius: 16
-                anchors.verticalCenter: parent.verticalCenter
-                color: listenCancelArea.pressed ? Qt.rgba(theme.ink.r, theme.ink.g, theme.ink.b, 0.18)
-                     : listenCancelArea.containsMouse ? Qt.rgba(theme.ink.r, theme.ink.g, theme.ink.b, 0.10)
-                     : Qt.rgba(theme.ink.r, theme.ink.g, theme.ink.b, 0.06)
-                scale: listenCancelArea.pressed ? 0.9 : 1
-                Behavior on scale { NumberAnimation { duration: 90 } }
-                JIcon { anchors.centerIn: parent; name: "window-close"; size: 16; color: theme.inkVariant }
-                MouseArea {
-                    id: listenCancelArea
-                    anchors.fill: parent
-                    hoverEnabled: true
-                    cursorShape: Qt.PointingHandCursor
-                    onClicked: pill.cancelTapped()
-                }
-            }
+            CancelButton { anchors.verticalCenter: parent.verticalCenter }
             JIcon {
                 visible: pill.locked
                 name: "object-locked"
@@ -218,10 +203,14 @@ Item {
 
         // ---- processing
         Row {
-            anchors.centerIn: parent
-            spacing: 12
+            id: processingRow
+            anchors.left: parent.left
+            anchors.leftMargin: 8
+            anchors.verticalCenter: parent.verticalCenter
+            spacing: 10
             visible: capsule.contentState === "processing"
             opacity: capsule.contentOpacity
+            CancelButton { anchors.verticalCenter: parent.verticalCenter }
             Waveform { theme: root.th; processing: true; anchors.verticalCenter: parent.verticalCenter }
             Text {
                 visible: pill.slow
@@ -229,24 +218,6 @@ Item {
                 color: theme.inkVariant
                 font: theme.label
                 anchors.verticalCenter: parent.verticalCenter
-            }
-            // Cancel: stop waiting for this transcript and free Jot for the next one.
-            Rectangle {
-                width: 32; height: 32; radius: 16
-                anchors.verticalCenter: parent.verticalCenter
-                color: cancelArea.pressed ? Qt.rgba(theme.ink.r, theme.ink.g, theme.ink.b, 0.18)
-                     : cancelArea.containsMouse ? Qt.rgba(theme.ink.r, theme.ink.g, theme.ink.b, 0.10)
-                     : Qt.rgba(theme.ink.r, theme.ink.g, theme.ink.b, 0.06)
-                scale: cancelArea.pressed ? 0.9 : 1
-                Behavior on scale { NumberAnimation { duration: 90 } }
-                JIcon { anchors.centerIn: parent; name: "window-close"; size: 16; color: theme.inkVariant }
-                MouseArea {
-                    id: cancelArea
-                    anchors.fill: parent
-                    hoverEnabled: true
-                    cursorShape: Qt.PointingHandCursor
-                    onClicked: pill.cancelTapped()
-                }
             }
         }
 
@@ -318,6 +289,23 @@ Item {
         function onChanged() {
             if (pill.state === "error") shakeAnim.restart()
             capsule.reportRect()
+        }
+    }
+
+    component CancelButton: Rectangle {
+        width: 32; height: 32; radius: 16
+        color: area.pressed ? Qt.rgba(theme.ink.r, theme.ink.g, theme.ink.b, 0.18)
+             : area.containsMouse ? Qt.rgba(theme.ink.r, theme.ink.g, theme.ink.b, 0.10)
+             : Qt.rgba(theme.ink.r, theme.ink.g, theme.ink.b, 0.06)
+        scale: area.pressed ? 0.9 : 1
+        Behavior on scale { NumberAnimation { duration: 90 } }
+        JIcon { anchors.centerIn: parent; name: "window-close"; size: 16; color: theme.inkVariant }
+        MouseArea {
+            id: area
+            anchors.fill: parent
+            hoverEnabled: true
+            cursorShape: Qt.PointingHandCursor
+            onClicked: pill.cancelTapped()
         }
     }
 }
