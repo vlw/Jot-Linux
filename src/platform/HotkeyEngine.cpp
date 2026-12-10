@@ -101,6 +101,7 @@ void EvdevKeyboards::dropDevice(const QString &path)
     if (it->fd >= 0) ::close(it->fd);
     qCInfo(lcHotkey) << "keyboard gone:" << path;
     m_devices.erase(it);
+    emit deviceDropped();
 }
 
 static quint64 nodeRdev(const QString &path)
@@ -305,6 +306,12 @@ bool HotkeyEngine::start()
         if (!m_evdev) {
             m_evdev = new EvdevKeyboards(this);
             connect(m_evdev, &EvdevKeyboards::key, this, &HotkeyEngine::onKey);
+            connect(m_evdev, &EvdevKeyboards::deviceDropped, this, [this] {
+                const bool was = anyModifierDown();
+                m_down.clear();
+                m_heldHotkeys.clear();
+                if (was) emit modifiersReleased();
+            });
         }
         if (m_evdev->start()) {
             m_backend = Backend::Evdev;
@@ -359,6 +366,12 @@ bool HotkeyEngine::retryEvdev()
     if (!m_evdev) {
         m_evdev = new EvdevKeyboards(this);
         connect(m_evdev, &EvdevKeyboards::key, this, &HotkeyEngine::onKey);
+        connect(m_evdev, &EvdevKeyboards::deviceDropped, this, [this] {
+            const bool was = anyModifierDown();
+            m_down.clear();
+            m_heldHotkeys.clear();
+            if (was) emit modifiersReleased();
+        });
     }
     if (!m_evdev->start()) return false;
     if (m_portal) { m_portal->deleteLater(); m_portal = nullptr; }
@@ -420,6 +433,23 @@ QString HotkeyEngine::keyDisplayName(int code)
     return QCoreApplication::translate("Jot", "Key %1").arg(code);
 }
 
+bool HotkeyEngine::anyModifierDown() const
+{
+    if (!m_heldHotkeys.isEmpty()) return true;
+    for (int code : m_down) {
+        switch (code) {
+        case KEY_LEFTCTRL: case KEY_RIGHTCTRL:
+        case KEY_LEFTSHIFT: case KEY_RIGHTSHIFT:
+        case KEY_LEFTALT: case KEY_RIGHTALT:
+        case KEY_LEFTMETA: case KEY_RIGHTMETA:
+            return true;
+        default:
+            break;
+        }
+    }
+    return false;
+}
+
 void HotkeyEngine::onKey(int code, bool down)
 {
     if (m_capturing) {
@@ -429,6 +459,7 @@ void HotkeyEngine::onKey(int code, bool down)
         emit keyCaptured(code);
         return;
     }
+    const bool hadMod = anyModifierDown();
     if (down) m_down.insert(code); else m_down.remove(code);
 
     if (code == m_hotkey || (m_secondaryHotkey > 0 && code == m_secondaryHotkey)) {
@@ -439,9 +470,13 @@ void HotkeyEngine::onKey(int code, bool down)
         } else if (m_heldHotkeys.remove(code) && m_heldHotkeys.isEmpty()) {
             feed(HotkeyProcessor::Event::HotkeyUp);
         }
+        if (hadMod && !anyModifierDown()) emit modifiersReleased();
         return;
     }
-    if (!down) return;
+    if (!down) {
+        if (hadMod && !anyModifierDown()) emit modifiersReleased();
+        return;
+    }
     if (code == KEY_ESC) {
         if (m_escCancels && (m_processor.isSessionActive() || m_externalSessionActive))
             feed(HotkeyProcessor::Event::EscDown);

@@ -22,6 +22,8 @@ struct DictationState {
     bool isTerminal() const { return kind == Kind::Done || kind == Kind::Cancelled || kind == Kind::Failed; }
     bool isRecording() const { return kind == Kind::Recording; }
     bool isInFlight() const { return kind == Kind::Finalizing || kind == Kind::Transcribing || kind == Kind::Inserting; }
+    /// While capturing or finalizing, the user may be holding a modifier hotkey or speaking a new phrase.
+    bool blocksPaste() const { return kind == Kind::Warming || kind == Kind::Recording || kind == Kind::Finalizing; }
     bool operator==(const DictationState &o) const {
         if (kind != o.kind) return false;
         switch (kind) {

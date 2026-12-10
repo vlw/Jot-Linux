@@ -54,6 +54,8 @@ public:
     static constexpr float silencePeakThreshold = 0.06f;
     static constexpr double minimumSendableDuration = 0.4;
     static constexpr int releaseTailMs = 300;
+    /// Delay after posting a paste chord before the next queued dictation overwrites the clipboard.
+    static constexpr int pasteCooldownMs = 200;
     /// Budget for one transcription: the setting, plus 1 s per 10 s of audio beyond 30 s.
     static double transcriptionBudget(double audioSeconds);
     static constexpr double blipHoldThreshold = 0.8;
@@ -104,6 +106,7 @@ private:
     void finalizeSession(int tailMs = releaseTailMs);
     void completeFinalize(const QUuid &sessionID, const AudioCaptureResult &result, const QDateTime &releasedAt);
     void completeTranscription(const QUuid &sessionID, const TranscriptionResult &outcome, qint64 startedAtMs);
+    bool canInsertNow() const;
     void flushInsertions();
     void failTranscription(const QUuid &sessionID, const TranscriptionError &error);
     void cancelSession(const QString &hint);
@@ -163,6 +166,7 @@ private:
     QHash<QUuid, DetachedJob> m_detached;
     QList<QUuid> m_order;
     QHash<QUuid, PendingInsert> m_readyToInsert;
+    QTimer m_insertCooldown;
     bool m_insertingNow = false;
 };
 

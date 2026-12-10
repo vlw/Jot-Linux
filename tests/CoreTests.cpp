@@ -2,6 +2,7 @@
 #include <QTemporaryDir>
 #include <QtTest>
 
+#include "core/DictationState.h"
 #include "core/DictionaryStore.h"
 #include "core/HistoryStore.h"
 #include "core/HotkeyProcessor.h"
@@ -421,6 +422,20 @@ private slots:
             R"({"data":{"total_credits":25.0,"total_usage":5.5}})");
         QVERIFY(cred.limit && qFuzzyCompare(*cred.limit, 25.0));
         QVERIFY(cred.remaining && qFuzzyCompare(*cred.remaining, 19.5));
+    }
+
+    void dictationStateBlocksPasteOnlyWhileCapturing()
+    {
+        QVERIFY(DictationState::make(DictationState::Kind::Warming).blocksPaste());
+        QVERIFY(DictationState::recording(false).blocksPaste());
+        QVERIFY(DictationState::recording(true).blocksPaste());
+        QVERIFY(DictationState::make(DictationState::Kind::Finalizing).blocksPaste());
+        QVERIFY(!DictationState::idle().blocksPaste());
+        QVERIFY(!DictationState::make(DictationState::Kind::Transcribing).blocksPaste());
+        QVERIFY(!DictationState::make(DictationState::Kind::Inserting).blocksPaste());
+        QVERIFY(!DictationState::done(DictationOutcome::Inserted).blocksPaste());
+        QVERIFY(!DictationState::make(DictationState::Kind::Cancelled).blocksPaste());
+        QVERIFY(!DictationState::failed(DictationFailure::Network).blocksPaste());
     }
 };
 

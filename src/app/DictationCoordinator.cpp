@@ -6,6 +6,7 @@
 #include "../net/LiveSession.h"
 #include "../net/TranscriptionService.h"
 #include "../platform/ActiveWindow.h"
+#include "../platform/HotkeyEngine.h"
 #include "../platform/Inserter.h"
 #include "../platform/MediaPause.h"
 
@@ -64,6 +65,9 @@ DictationCoordinator::DictationCoordinator(QObject *parent)
         if (!m_micLive && (m_state.kind == SK::Warming || m_state.kind == SK::Recording))
             setMicStatus(QCoreApplication::translate("Jot", "No sound from mic"));
     });
+    m_insertCooldown.setSingleShot(true);
+    connect(&m_insertCooldown, &QTimer::timeout, this, &DictationCoordinator::flushInsertions);
+    connect(&HotkeyEngine::instance(), &HotkeyEngine::modifiersReleased, this, &DictationCoordinator::flushInsertions);
 }
 
 DictationCoordinator::~DictationCoordinator()
@@ -508,12 +512,27 @@ void DictationCoordinator::completeTranscription(const QUuid &sessionID, const T
     flushInsertions();
 }
 
+bool DictationCoordinator::canInsertNow() const
+{
+    if (m_insertingNow || m_insertCooldown.isActive()) return false;
+    // Never paste while recording/finalizing or while a physical modifier (e.g. held Right Ctrl
+    // in hold-to-talk) is down — KWin merges physical modifiers with fake_input and mangles
+    // Shift+Insert / Ctrl+V into Ctrl+Shift+Insert, causing the target app to ignore the paste.
+    if (m_finalizing || m_state.blocksPaste()) return false;
+    if (HotkeyEngine::instance().anyModifierDown()) return false;
+    return true;
+}
+
 void DictationCoordinator::flushInsertions()
 {
-    if (m_insertingNow || m_order.isEmpty()) return;
+    if (m_order.isEmpty()) return;
     const QUuid head = m_order.first();
     auto readyIt = m_readyToInsert.find(head);
     if (readyIt == m_readyToInsert.end()) return; // wait for the earlier dictation to finish first
+    if (!canInsertNow()) {
+        qCInfo(lcSession) << "insertion deferred until recording/modifiers/cooldown clear";
+        return;
+    }
 
     Session *sess = sessionFor(head);
     const PendingInsert pending = *readyIt;
@@ -529,6 +548,8 @@ void DictationCoordinator::flushInsertions()
     Inserter::instance().insert(pending.outcome.cleanedTranscript, context,
                                 [this, head, pending](InsertionOutcome insertion) {
         m_insertingNow = false;
+        // Let the target app read the clipboard offer before any next queued paste replaces it.
+        if (insertion == InsertionOutcome::Inserted) m_insertCooldown.start(pasteCooldownMs);
         if (sessionFor(head)) {
             const double pipeline = (QDateTime::currentMSecsSinceEpoch() - pending.startedAtMs) / 1000.0;
             SessionMeta::Status status = SessionMeta::Status::Inserted;
@@ -729,6 +750,8 @@ bool DictationCoordinator::apply(const DictationEvent &event)
     m_state = *next;
     qCInfo(lcSession) << "state →" << m_state.debugName();
     emit stateChanged(m_state, previous);
+    if (!m_state.blocksPaste() && !m_readyToInsert.isEmpty())
+        QTimer::singleShot(0, this, &DictationCoordinator::flushInsertions);
     return true;
 }
 

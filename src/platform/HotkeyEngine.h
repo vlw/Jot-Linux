@@ -39,6 +39,7 @@ public:
 
 signals:
     void key(int code, bool down);
+    void deviceDropped();
 
 private:
     void rescan();
@@ -103,6 +104,8 @@ public:
     void setExternalSessionActive(bool active) { m_externalSessionActive = active; }
     void captureNextKey(); // emits keyCaptured(code)
     void cancelCapture() { m_capturing = false; }
+    /// True while a dictation hotkey or any chord modifier (Ctrl/Shift/Alt/Meta) is physically down.
+    bool anyModifierDown() const;
 
     static QString keyDisplayName(int code);
     static bool isModifier(int code);
@@ -111,6 +114,7 @@ signals:
     void intent(jot::HotkeyIntent intent);
     void keyCaptured(int code);
     void backendChanged();
+    void modifiersReleased();
 
 private:
     HotkeyEngine();
