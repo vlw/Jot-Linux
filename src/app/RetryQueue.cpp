@@ -220,7 +220,6 @@ RecoveryScanner::RecoveryScanner(HistoryStore *store, QObject *parent)
 
 void RecoveryScanner::scanAndRecover(const QDateTime &cutoff, std::function<void()> done)
 {
-    m_store->reindex();
     const auto interrupted = m_store->interruptedRecords(cutoff);
     if (interrupted.isEmpty()) { done(); return; }
     qCInfo(lcRetry) << interrupted.size() << "interrupted session(s) found";

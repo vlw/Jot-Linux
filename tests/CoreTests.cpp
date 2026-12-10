@@ -1,6 +1,9 @@
 // Unit tests for Jot Linux core & network logic.
+#include <QTemporaryDir>
 #include <QtTest>
 
+#include "core/DictionaryStore.h"
+#include "core/HistoryStore.h"
 #include "core/TextPipeline.h"
 #include "core/Types.h"
 #include "net/ElevenLabs.h"
@@ -200,6 +203,70 @@ private slots:
         QCOMPARE(err.kind, TranscriptionErrorKind::RateLimitedDaily);
         err = ElevenLabsClient::mapHttpStatus(401, R"({"detail":{"status":"invalid_api_key"}})");
         QCOMPARE(err.kind, TranscriptionErrorKind::Auth);
+    }
+
+    void dictionaryStarredOnlyVocabulary()
+    {
+        const QDateTime now = QDateTime::currentDateTimeUtc();
+        QList<DictionaryEntry> entries;
+        entries << DictionaryEntry{QUuid::createUuid(), "OldStarred", {}, true, now.addSecs(-60)};
+        entries << DictionaryEntry{QUuid::createUuid(), "Unstarred", {"wrong"}, false, now};
+        entries << DictionaryEntry{QUuid::createUuid(), "NewStarred", {}, true, now.addSecs(-10)};
+
+        const QStringList vocab = DictionaryStore::vocabularyFrom(entries);
+        QCOMPARE(vocab, QStringList({"NewStarred", "OldStarred"}));
+    }
+
+    void historyWordCountStatsAndIncrementalReindex()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QString recRoot = dir.path() + "/recordings";
+        QVERIFY(QDir().mkpath(recRoot));
+        const QString dbPath = dir.path() + "/history.sqlite";
+
+        HistoryStore store(dbPath);
+        QVERIFY(store.isOpen());
+
+        // Create two session folders on disk
+        const QString f1 = recRoot + "/s1";
+        const QString f2 = recRoot + "/s2";
+        QVERIFY(QDir().mkpath(f1));
+        QVERIFY(QDir().mkpath(f2));
+
+        SessionMeta m1;
+        m1.id = QUuid::createUuid();
+        m1.startedAt = QDateTime::currentDateTimeUtc().addSecs(-120);
+        m1.status = SessionMeta::Status::Inserted;
+        m1.audioDurationSeconds = 30.0;
+        m1.rawTranscript = QStringLiteral("один два три\nчетыре пять");
+        m1.cleanedTranscript = QStringLiteral("Один два три\nчетыре пять.");
+        m1.write(f1);
+
+        SessionMeta m2;
+        m2.id = QUuid::createUuid();
+        m2.startedAt = QDateTime::currentDateTimeUtc().addSecs(-60);
+        m2.status = SessionMeta::Status::Recording; // unfinished — must be re-read on reindex
+        m2.write(f2);
+
+        store.reindex(recRoot);
+        auto st = store.stats();
+        QCOMPARE(st.totalDictations, 1);
+        QCOMPARE(st.totalWords, 5);
+        QCOMPARE(st.averageWPM, 10); // 5 words / 0.5 min
+
+        // Complete s2 on disk and remove s1 folder -> reindex picks up s2 and prunes s1
+        m2.status = SessionMeta::Status::Inserted;
+        m2.audioDurationSeconds = 60.0;
+        m2.cleanedTranscript = QStringLiteral("one two three four five six seven eight nine ten");
+        m2.write(f2);
+        QVERIFY(QDir(f1).removeRecursively());
+
+        store.reindex(recRoot);
+        st = store.stats();
+        QCOMPARE(st.totalDictations, 1);
+        QCOMPARE(st.totalWords, 10);
+        QCOMPARE(st.averageWPM, 10);
     }
 };
 

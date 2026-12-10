@@ -154,14 +154,23 @@ QList<DictionaryEntry> DictionaryStore::sortedByPriority() const
     return list;
 }
 
-QStringList DictionaryStore::vocabulary() const
+QStringList DictionaryStore::vocabularyFrom(const QList<DictionaryEntry> &entries)
 {
+    QList<DictionaryEntry> starred;
+    for (const auto &e : entries) if (e.starred) starred << e;
+    std::stable_sort(starred.begin(), starred.end(),
+                     [](const auto &a, const auto &b) { return a.createdAt > b.createdAt; });
     QStringList out;
-    for (const auto &e : sortedByPriority()) {
+    for (const auto &e : starred) {
         if (out.size() >= 100) break;
         out << e.term;
     }
     return out;
+}
+
+QStringList DictionaryStore::vocabulary() const
+{
+    return vocabularyFrom(entries());
 }
 
 QStringList DictionaryStore::sanitizedVocabulary(int maxBytes) const

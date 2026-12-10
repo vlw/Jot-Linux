@@ -21,8 +21,10 @@ struct DictationRecord {
     std::optional<QString> errorCode;
     std::optional<QString> errorMessage;
     std::optional<double> pipelineSeconds;
+    int wordCount = 0;
 
     QString displayText() const { return cleanedTranscript.value_or(rawTranscript.value_or(QString())); }
+    static int countWords(const std::optional<QString> &text);
     static DictationRecord fromMeta(const SessionMeta &meta, const QString &folder);
 };
 
@@ -31,13 +33,14 @@ class HistoryStore : public QObject {
     Q_OBJECT
 public:
     explicit HistoryStore(const QString &databasePath, QObject *parent = nullptr);
+    ~HistoryStore() override;
     static HistoryStore *standard();
     bool isOpen() const { return m_ok; }
 
     void upsert(const SessionMeta &meta, const QString &folder);
     void remove(const QString &id, bool removeFolder);
     void removeAll(bool removeFolders, const QString &sparingFolder = {});
-    void reindex();
+    void reindex(const QString &recordingsRoot = {});
 
     QList<DictationRecord> records(const QString &query = {}, int limit = 500, bool attentionOnly = false) const;
     QList<DictationRecord> retryableRecords() const;
@@ -54,6 +57,7 @@ signals:
     void changed();
 
 private:
+    bool upsertRaw(const SessionMeta &meta, const QString &folder);
     QList<DictationRecord> fetch(const QString &sql, const QVariantList &args) const;
     bool migrate();
     QString m_connection;

@@ -4,16 +4,35 @@
 
 #include <QDir>
 #include <QFile>
+#include <QFileInfo>
+#include <QHash>
 #include <QLoggingCategory>
+#include <QSet>
 #include <QSqlError>
 #include <QSqlQuery>
 #include <QSqlRecord>
-#include <QRegularExpression>
-#include <QFileInfo>
+#include <QUuid>
+#include <atomic>
 
 Q_LOGGING_CATEGORY(lcHistory, "jot.history")
 
 namespace jot {
+
+int DictationRecord::countWords(const std::optional<QString> &text)
+{
+    if (!text) return 0;
+    int count = 0;
+    bool inWord = false;
+    for (QChar c : *text) {
+        if (c.isSpace()) {
+            inWord = false;
+        } else if (!inWord) {
+            inWord = true;
+            ++count;
+        }
+    }
+    return count;
+}
 
 DictationRecord DictationRecord::fromMeta(const SessionMeta &meta, const QString &folder)
 {
@@ -30,6 +49,7 @@ DictationRecord DictationRecord::fromMeta(const SessionMeta &meta, const QString
     r.errorCode = meta.errorCode;
     r.errorMessage = meta.errorMessage;
     r.pipelineSeconds = meta.pipelineSeconds;
+    r.wordCount = countWords(meta.cleanedTranscript);
     return r;
 }
 
@@ -41,8 +61,9 @@ HistoryStore *HistoryStore::standard()
 
 HistoryStore::HistoryStore(const QString &databasePath, QObject *parent)
     : QObject(parent)
-    , m_connection("jot-history")
 {
+    static std::atomic<int> s_connSeq{0};
+    m_connection = QStringLiteral("jot-history-%1").arg(++s_connSeq);
     FileLayout::ensureDir(QFileInfo(databasePath).absolutePath());
     auto open = [&] {
         QSqlDatabase db = QSqlDatabase::contains(m_connection) ? QSqlDatabase::database(m_connection, false)
@@ -63,6 +84,17 @@ HistoryStore::HistoryStore(const QString &databasePath, QObject *parent)
         m_ok = open();
     }
     if (m_ok) m_ok = migrate();
+}
+
+HistoryStore::~HistoryStore()
+{
+    if (QSqlDatabase::contains(m_connection)) {
+        {
+            QSqlDatabase db = QSqlDatabase::database(m_connection, false);
+            if (db.isOpen()) db.close();
+        }
+        QSqlDatabase::removeDatabase(m_connection);
+    }
 }
 
 bool HistoryStore::migrate()
@@ -99,6 +131,24 @@ bool HistoryStore::migrate()
         q.exec("ALTER TABLE dictation ADD COLUMN errorMessage TEXT");
         mark("v2-errorMessage");
     }
+    if (!applied("v3-wordCount")) {
+        q.exec("ALTER TABLE dictation ADD COLUMN wordCount INTEGER NOT NULL DEFAULT 0");
+        db.transaction();
+        QSqlQuery sel(db);
+        sel.exec("SELECT id, cleanedTranscript FROM dictation WHERE cleanedTranscript IS NOT NULL");
+        QSqlQuery upd(db);
+        upd.prepare("UPDATE dictation SET wordCount = ? WHERE id = ?");
+        while (sel.next()) {
+            const int wc = DictationRecord::countWords(sel.value(1).toString());
+            if (wc > 0) {
+                upd.addBindValue(wc);
+                upd.addBindValue(sel.value(0).toString());
+                upd.exec();
+            }
+        }
+        mark("v3-wordCount");
+        db.commit();
+    }
     return true;
 }
 
@@ -106,14 +156,14 @@ static QVariant opt(const std::optional<QString> &s) { return s ? QVariant(*s) :
 static QVariant opt(const std::optional<double> &d) { return d ? QVariant(*d) : QVariant(QMetaType(QMetaType::Double)); }
 static QString isoUTC(const QDateTime &d) { return d.toUTC().toString("yyyy-MM-dd'T'HH:mm:ss.zzz'Z'"); }
 
-void HistoryStore::upsert(const SessionMeta &meta, const QString &folder)
+bool HistoryStore::upsertRaw(const SessionMeta &meta, const QString &folder)
 {
-    if (!m_ok) return;
+    if (!m_ok) return false;
     const DictationRecord r = DictationRecord::fromMeta(meta, folder);
     QSqlQuery q(QSqlDatabase::database(m_connection));
     q.prepare("INSERT OR REPLACE INTO dictation (id, folder, startedAt, status, targetAppName, targetAppBundleID,"
-              " durationSeconds, rawTranscript, cleanedTranscript, errorCode, pipelineSeconds, errorMessage)"
-              " VALUES (?,?,?,?,?,?,?,?,?,?,?,?)");
+              " durationSeconds, rawTranscript, cleanedTranscript, errorCode, pipelineSeconds, errorMessage, wordCount)"
+              " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)");
     q.addBindValue(r.id);
     q.addBindValue(r.folder);
     q.addBindValue(isoUTC(r.startedAt));
@@ -126,8 +176,17 @@ void HistoryStore::upsert(const SessionMeta &meta, const QString &folder)
     q.addBindValue(opt(r.errorCode));
     q.addBindValue(opt(r.pipelineSeconds));
     q.addBindValue(opt(r.errorMessage));
-    if (!q.exec()) qCWarning(lcHistory) << "upsert failed" << q.lastError().text();
-    emit changed();
+    q.addBindValue(r.wordCount);
+    if (!q.exec()) {
+        qCWarning(lcHistory) << "upsert failed" << q.lastError().text();
+        return false;
+    }
+    return true;
+}
+
+void HistoryStore::upsert(const SessionMeta &meta, const QString &folder)
+{
+    if (upsertRaw(meta, folder)) emit changed();
 }
 
 std::optional<DictationRecord> HistoryStore::record(const QString &id) const
@@ -169,22 +228,61 @@ void HistoryStore::removeAll(bool removeFolders, const QString &sparingFolder)
     }
 }
 
-void HistoryStore::reindex()
+void HistoryStore::reindex(const QString &recordingsRoot)
 {
     if (!m_ok) return;
-    const QDir root(FileLayout::recordingsRoot());
-    for (const QString &name : root.entryList(QDir::Dirs | QDir::NoDotAndDotDot)) {
-        const QString folder = root.absoluteFilePath(name);
-        if (auto meta = SessionMeta::read(folder)) upsert(*meta, folder);
-    }
-    int orphans = 0;
-    for (const auto &r : fetch("SELECT * FROM dictation", {})) {
-        if (!QFileInfo::exists(r.folder)) {
-            remove(r.id, false);
-            ++orphans;
+    QSqlDatabase db = QSqlDatabase::database(m_connection);
+
+    // Read only id/folder/status for indexed rows so reindex skips reading meta.json
+    // for already-completed folders (keeps launch fast as history grows).
+    QHash<QString, QString> statusByFolder;
+    QList<QPair<QString, QString>> indexed;
+    {
+        QSqlQuery q(db);
+        q.exec("SELECT id, folder, status FROM dictation");
+        while (q.next()) {
+            const QString id = q.value(0).toString();
+            const QString folder = q.value(1).toString();
+            const QString status = q.value(2).toString();
+            statusByFolder.insert(folder, status);
+            indexed << qMakePair(id, folder);
         }
     }
+
+    static const QSet<QString> unfinished = {
+        QStringLiteral("recording"),
+        QStringLiteral("recorded"),
+        QStringLiteral("transcribing"),
+        QStringLiteral("queuedForRetry"),
+    };
+
+    const QDir root(recordingsRoot.isEmpty() ? FileLayout::recordingsRoot() : recordingsRoot);
+    QSet<QString> onDisk;
+    bool mutated = false;
+    db.transaction();
+    for (const QString &name : root.entryList(QDir::Dirs | QDir::NoDotAndDotDot)) {
+        const QString folder = root.absoluteFilePath(name);
+        onDisk.insert(folder);
+        const auto it = statusByFolder.constFind(folder);
+        if (it != statusByFolder.constEnd() && !unfinished.contains(*it)) continue;
+        if (auto meta = SessionMeta::read(folder)) {
+            if (upsertRaw(*meta, folder)) mutated = true;
+        }
+    }
+    int orphans = 0;
+    QSqlQuery del(db);
+    del.prepare("DELETE FROM dictation WHERE id = ?");
+    for (const auto &[id, folder] : indexed) {
+        if (onDisk.contains(folder) || QFileInfo::exists(folder)) continue;
+        del.addBindValue(id);
+        if (del.exec()) {
+            ++orphans;
+            mutated = true;
+        }
+    }
+    db.commit();
     if (orphans) qCInfo(lcHistory) << "reindex pruned" << orphans << "orphaned row(s)";
+    if (mutated) emit changed();
 }
 
 QList<DictationRecord> HistoryStore::fetch(const QString &sql, const QVariantList &args) const
@@ -220,6 +318,7 @@ QList<DictationRecord> HistoryStore::fetch(const QString &sql, const QVariantLis
         r.errorCode = optS("errorCode");
         r.errorMessage = optS("errorMessage");
         r.pipelineSeconds = optD("pipelineSeconds");
+        r.wordCount = q.value("wordCount").toInt();
         out << r;
     }
     return out;
@@ -267,20 +366,17 @@ HistoryStore::Stats HistoryStore::stats() const
     Stats s;
     if (!m_ok) return s;
     QSqlQuery q(QSqlDatabase::database(m_connection));
-    q.exec("SELECT cleanedTranscript, durationSeconds FROM dictation WHERE cleanedTranscript IS NOT NULL");
-    int timedWords = 0;
-    double speech = 0;
-    while (q.next()) {
-        const int count = int(q.value(0).toString().split(QRegularExpression("\\s+"), Qt::SkipEmptyParts).size());
-        s.totalWords += count;
-        ++s.totalDictations;
-        const QVariant d = q.value(1);
-        if (!d.isNull() && d.toDouble() > 0) {
-            timedWords += count;
-            speech += d.toDouble();
-        }
+    if (!q.exec("SELECT COUNT(*), TOTAL(wordCount),"
+                " TOTAL(CASE WHEN durationSeconds > 0 THEN wordCount ELSE 0 END),"
+                " TOTAL(CASE WHEN durationSeconds > 0 THEN durationSeconds ELSE 0 END)"
+                " FROM dictation WHERE cleanedTranscript IS NOT NULL") || !q.next()) {
+        return s;
     }
-    s.averageWPM = speech > 10 ? int(double(timedWords) / (speech / 60)) : 0;
+    s.totalDictations = q.value(0).toInt();
+    s.totalWords = int(q.value(1).toDouble());
+    const double timedWords = q.value(2).toDouble();
+    const double speech = q.value(3).toDouble();
+    s.averageWPM = speech > 10 ? int(timedWords / (speech / 60.0)) : 0;
     return s;
 }
 

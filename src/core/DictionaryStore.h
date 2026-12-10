@@ -35,7 +35,9 @@ public:
     void remove(const QUuid &id);
     void toggleStar(const QUuid &id);
 
+    /// Starred terms only, newest first (cap 100): unstarred terms still apply via replacementRules().
     QStringList vocabulary() const;
+    static QStringList vocabularyFrom(const QList<DictionaryEntry> &entries);
     QStringList sanitizedVocabulary(int maxBytes = 2048) const;
     QList<QPair<QString, QString>> spellings() const;
     QList<ReplacementEngine::Rule> replacementRules() const;
