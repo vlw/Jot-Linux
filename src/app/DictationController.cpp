@@ -139,12 +139,6 @@ void DictationController::start()
         else if (account == "elevenlabs") applySettingChange("elevenLabsKey");
         else applySettingChange("openRouterKey");
     });
-    connect(&settings, &Settings::smartFormattingAutoDegraded, this, [this] {
-        auto &s = Settings::instance();
-        const QString tail = s.smartTranscriptionEnabled() && !s.usesLegacyTranscribeEndpoint()
-            ? QCoreApplication::translate("Jot", "Smart transcription is still on.") : QCoreApplication::translate("Jot", "Re-enable it in Settings → Dictation.");
-        showBackgroundNotice(QCoreApplication::translate("Jot", "Turned off text cleanup — the edits changed too much. %1").arg(tail), 5.0);
-    });
 
     connect(m_coordinator, &DictationCoordinator::stateChanged, this, &DictationController::transition);
     connect(m_coordinator, &DictationCoordinator::detachedSessionEnded, this,

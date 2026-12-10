@@ -346,7 +346,7 @@ void DictationCoordinator::handleWriteFailure()
     if (!m_state.isRecording()) return;
     qCWarning(lcSession) << "sustained disk write failures — finalizing with what we have";
     updateMeta([](SessionMeta &m) { m.errorCode = QString("disk_write"); });
-    finalizeSession();
+    finalizeSession(0);
 }
 
 void DictationCoordinator::handleEngineDeath(const QString &message)
@@ -355,10 +355,10 @@ void DictationCoordinator::handleEngineDeath(const QString &message)
     qCWarning(lcSession) << "audio engine died mid-recording (" << message << ") — finalizing with what we have";
     updateMeta([](SessionMeta &m) { m.errorCode = QString("engine_died"); });
     setHint(QCoreApplication::translate("Jot", "%1 — dictating what was captured").arg(message));
-    finalizeSession();
+    finalizeSession(0);
 }
 
-void DictationCoordinator::finalizeSession()
+void DictationCoordinator::finalizeSession(int tailMs)
 {
     if (!m_session) return;
     if (!apply(DictationEvent::of(EK::Finalize))) return;
@@ -384,7 +384,7 @@ void DictationCoordinator::finalizeSession()
         if (m_session && m_session->id == id) emit captureStopped();
         completeFinalize(id, result, releasedAt);
     };
-    if (engine) engine->stop(done, releaseTailMs);
+    if (engine) engine->stop(done, tailMs);
     else done(AudioCaptureResult{0, 0, 0, {}, 0, false});
 }
 

@@ -216,14 +216,8 @@ void TranscriptionService::cleanupOrFallback(const QString &raw, const QByteArra
         const QString cleaned = ValidationGate::stripArtifacts(response);
         const auto verdict = ValidationGate::validate(raw, cleaned);
         if (!verdict.accepted) {
-            auto &s = Settings::instance();
-            const int trips = s.recordGateTrip();
             qCWarning(lcTranscription) << "cleanup" << config.cleanupModel << "gate REJECTED (" << verdict.reason
-                                       << ", trip #" << trips << "in 24h) in" << ms << "ms — inserting raw";
-            if (trips >= 3 && s.smartCleanupPassEnabled()) {
-                s.setSmartCleanupPass(false);
-                emit s.smartFormattingAutoDegraded();
-            }
+                                       << ") in" << ms << "ms — inserting raw";
             cb(raw, false);
             return;
         }

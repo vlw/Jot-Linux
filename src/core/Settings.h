@@ -59,7 +59,7 @@ public:
     bool smartTranscriptionEnabled() const { return value("smartTranscription", true).toBool(); }
     void setSmartTranscription(bool v) { set("smartTranscription", v); }
     bool smartCleanupPassEnabled() const { return value("smartCleanupPass", false).toBool(); }
-    void setSmartCleanupPass(bool v);
+    void setSmartCleanupPass(bool v) { set("smartCleanupPass", v); }
     bool usesLegacyTranscribeEndpoint() const { return value("legacyTranscribeEndpoint", false).toBool(); }
     void setLegacyTranscribeEndpoint(bool v) { set("legacyTranscribeEndpoint", v); }
     bool experimentalNoiseHandling() const { return value("experimentalNoiseHandling", false).toBool(); }
@@ -84,8 +84,6 @@ public:
     void setAudioRetentionDays(int d) { set("audioRetentionDays", d); }
     /// Hours to keep transcripts (whole History entries). 0 = forever. Default 15 days.
     int transcriptRetentionHours() const { return value("transcriptRetentionHours", 15 * 24).toInt(); }
-
-    int recordGateTrip(const QDateTime &now = QDateTime::currentDateTimeUtc());
 
     // Linux-specific
     /// evdev key code of the dictation key (default KEY_RIGHTCTRL = 97) and optional second key (0 = off).
@@ -128,7 +126,6 @@ public:
 
 signals:
     void changed(const QString &key);
-    void smartFormattingAutoDegraded();
 
 private:
     explicit Settings(QObject *parent = nullptr);

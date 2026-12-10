@@ -97,27 +97,6 @@ GeminiConfig Settings::geminiConfig() const
     return c;
 }
 
-void Settings::setSmartCleanupPass(bool enabled)
-{
-    // A deliberate re-enable is a clean slate for the gate-trip counter.
-    if (enabled) m_settings.remove("gateTrips");
-    set("smartCleanupPass", enabled);
-}
-
-int Settings::recordGateTrip(const QDateTime &now)
-{
-    QStringList trips = m_settings.value("gateTrips").toStringList();
-    QStringList kept;
-    for (const QString &t : trips) {
-        const QDateTime d = QDateTime::fromString(t, Qt::ISODate);
-        if (d.isValid() && d.secsTo(now) < 86400) kept << t;
-    }
-    kept << now.toString(Qt::ISODate);
-    m_settings.setValue("gateTrips", kept);
-    m_settings.sync();
-    return int(kept.size());
-}
-
 QList<MicEntry> Settings::microphonePriority() const
 {
     QList<MicEntry> out;

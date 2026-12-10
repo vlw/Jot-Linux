@@ -101,7 +101,7 @@ private:
     bool beginSession();
     void detachCurrentSession();
     void startCapture(const QUuid &sessionID);
-    void finalizeSession();
+    void finalizeSession(int tailMs = releaseTailMs);
     void completeFinalize(const QUuid &sessionID, const AudioCaptureResult &result, const QDateTime &releasedAt);
     void completeTranscription(const QUuid &sessionID, const TranscriptionResult &outcome, qint64 startedAtMs);
     void flushInsertions();

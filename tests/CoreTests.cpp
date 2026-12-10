@@ -330,6 +330,24 @@ private slots:
         QCOMPARE(tog.handle(E::OtherKeyDown, 5.05).intents, std::vector<I>({I::AbortAccidental}));
         QVERIFY(tog.handle(E::HotkeyUp, 5.10).intents.empty());
     }
+
+    void noiseFloorIgnoresDigitalZeros()
+    {
+        NoiseFloorEstimator nf;
+        // Waking mic digital zeros must not count as room noise samples.
+        for (int i = 0; i < 20; ++i) nf.ingest(0.0f);
+        QVERIFY(!nf.floorDB().has_value());
+
+        // Real quiet room noise (~-50 dBFS) + speech peak (~-15 dBFS)
+        const float roomLevel = AudioLevelCurve::level(0.003f);
+        const float speechLevel = AudioLevelCurve::level(0.18f);
+        for (int i = 0; i < 10; ++i) nf.ingest(roomLevel);
+        nf.ingest(speechLevel);
+        QVERIFY(nf.floorDB().has_value());
+        QVERIFY(*nf.floorDB() > -60.0 && *nf.floorDB() < -40.0);
+        QVERIFY(nf.measuredSNR().has_value());
+        QVERIFY(*nf.measuredSNR() > 25.0);
+    }
 };
 
 QTEST_MAIN(CoreTests)

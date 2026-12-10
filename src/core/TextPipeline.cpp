@@ -370,7 +370,9 @@ QList<TranscriptDiff::Segment> TranscriptDiff::segments(const QString &verbatim,
 
 void NoiseFloorEstimator::ingest(float level)
 {
+    if (level <= 0.0f) return;
     const double db = AudioLevelCurve::dBFS(level);
+    if (db <= LiveSoundDetector::digitalSilenceDBFS) return;
     m_peakDB = std::max(m_peakDB, db);
     if (m_samples.size() == m_capacity) m_samples.removeFirst();
     m_samples.append(db);

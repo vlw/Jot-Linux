@@ -901,18 +901,6 @@ they're spelled right in every dictation.</source>
         <translation>Готов — удерживайте %1, чтобы диктовать</translation>
     </message>
     <message>
-        <source>Smart transcription is still on.</source>
-        <translation>Умное распознавание по-прежнему включено.</translation>
-    </message>
-    <message>
-        <source>Re-enable it in Settings → Dictation.</source>
-        <translation>Включите её снова в Настройки → Диктовка.</translation>
-    </message>
-    <message>
-        <source>Turned off text cleanup — the edits changed too much. %1</source>
-        <translation>Очистка текста выключена — правки меняли слишком много. %1</translation>
-    </message>
-    <message>
         <source>Add your %1 API key in Settings → Advanced</source>
         <translation>Добавьте ключ API %1 в Настройки → Дополнительно</translation>
     </message>
