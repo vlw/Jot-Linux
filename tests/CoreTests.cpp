@@ -348,6 +348,58 @@ private slots:
         QVERIFY(nf.measuredSNR().has_value());
         QVERIFY(*nf.measuredSNR() > 25.0);
     }
+
+    void formattingPolicyAndPromptToggles()
+    {
+        FormattingPolicy def;
+        QVERIFY(def.softenProfanity);
+        QVERIFY(!def.technicalSpecs);
+        QCOMPARE(def.mode(), TranscriptionMode::Smart);
+
+        // Active cleanup forces verbatim ASR so Gemini's built-in smart mode cannot drop clauses first.
+        FormattingPolicy withCleanup;
+        withCleanup.nativeSmart = true;
+        withCleanup.cleanupPass = true;
+        QCOMPARE(withCleanup.mode(), TranscriptionMode::Verbatim);
+
+        const QString profanityOnly = PromptV1::cleanupInstructions({}, false, true, false);
+        QVERIFY(profanityOnly.contains(QStringLiteral("Remove all Russian profanity")));
+        QVERIFY(!profanityOnly.contains(QStringLiteral("Strict factual fidelity")));
+
+        const QString techOnly = PromptV1::cleanupInstructions({}, false, false, true);
+        QVERIFY(!techOnly.contains(QStringLiteral("Remove all Russian profanity")));
+        QVERIFY(techOnly.contains(QStringLiteral("Strict factual fidelity")));
+
+        const QString neither = PromptV1::cleanupInstructions({}, false, false, false);
+        QVERIFY(!neither.contains(QStringLiteral("Remove all Russian profanity")));
+        QVERIFY(!neither.contains(QStringLiteral("Strict factual fidelity")));
+    }
+
+    void validationGateProfanityRephrase()
+    {
+        // Pure profanity rephrased into civilized Russian: passes only when softening is enabled.
+        QVERIFY(ValidationGate::validate(
+            QStringLiteral("Пиздец блядь"),
+            QStringLiteral("Это никуда не годится."), true).accepted);
+        QVERIFY(!ValidationGate::validate(
+            QStringLiteral("Пиздец блядь"),
+            QStringLiteral("Это никуда не годится."), false).accepted);
+
+        // Pure profanity still cannot explode into an unrelated paragraph.
+        QVERIFY(!ValidationGate::validate(
+            QStringLiteral("Пиздец блядь"),
+            QStringLiteral("Это совершенно неприемлемая ситуация, требующая немедленного вмешательства команды."), true).accepted);
+
+        // Mixed sentence with profanity rephrased into firm Russian passes.
+        QVERIFY(ValidationGate::validate(
+            QStringLiteral("Блядь этот пиздец с кодом заебал уже"),
+            QStringLiteral("Этот ужас с кодом уже надоел."), true).accepted);
+
+        // Benign words containing swear substrings must not relax containment.
+        QVERIFY(!ValidationGate::validate(
+            QStringLiteral("Нужно употреблять воду и застрахует банк"),
+            QStringLiteral("Совсем другой текст про погоду и море"), true).accepted);
+    }
 };
 
 QTEST_MAIN(CoreTests)

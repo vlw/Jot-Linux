@@ -55,11 +55,19 @@ public:
     void setPauseMediaWhileRecording(bool v) { set("pauseMediaWhileRecording", v); }
 
     // Formatting
-    FormattingPolicy formattingPolicy() const { return {smartTranscriptionEnabled(), smartCleanupPassEnabled()}; }
+    FormattingPolicy formattingPolicy() const
+    {
+        return {smartTranscriptionEnabled(), smartCleanupPassEnabled(),
+                cleanupSoftenProfanity(), cleanupTechnicalSpecs()};
+    }
     bool smartTranscriptionEnabled() const { return value("smartTranscription", true).toBool(); }
     void setSmartTranscription(bool v) { set("smartTranscription", v); }
     bool smartCleanupPassEnabled() const { return value("smartCleanupPass", false).toBool(); }
     void setSmartCleanupPass(bool v) { set("smartCleanupPass", v); }
+    bool cleanupSoftenProfanity() const { return value("cleanupSoftenProfanity", true).toBool(); }
+    void setCleanupSoftenProfanity(bool v) { set("cleanupSoftenProfanity", v); }
+    bool cleanupTechnicalSpecs() const { return value("cleanupTechnicalSpecs", false).toBool(); }
+    void setCleanupTechnicalSpecs(bool v) { set("cleanupTechnicalSpecs", v); }
     bool usesLegacyTranscribeEndpoint() const { return value("legacyTranscribeEndpoint", false).toBool(); }
     void setLegacyTranscribeEndpoint(bool v) { set("legacyTranscribeEndpoint", v); }
     bool experimentalNoiseHandling() const { return value("experimentalNoiseHandling", false).toBool(); }

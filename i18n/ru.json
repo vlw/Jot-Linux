@@ -461,5 +461,9 @@
   "Hold to talk. Tap Space while holding to go hands-free.": "Удерживайте для записи. Нажмите Пробел во время удержания для hands-free.",
   "Esc or × on the pill cancels.": "Отмена — по Esc или × на пилюле.",
   "Cancel using × on the pill — Esc passes through to the focused app.": "Отмена — по × на пилюле; Esc уходит в активное окно.",
-  "Esc cancels dictation": "Отменять диктовку по Esc"
+  "Esc cancels dictation": "Отменять диктовку по Esc",
+  "Automatically switched to verbatim while text cleanup is on so Gemini's built-in smart mode cannot drop phrases before cleanup.": "При включённой очистке текста автоматически используется дословное распознавание, чтобы встроенный умный режим Gemini не вырезал фразы до очистки.",
+  "Removes filler words and applies self-corrections (\"at 2 — actually 3\") as it transcribes. Can occasionally drop contrasts or negations — turn off for word-for-word dictation, or enable text cleanup below for full audio-aware editing.": "Убирает слова-паразиты и самоисправления («в 2 — нет, в 3») прямо при распознавании. Иногда может съедать противопоставления и отрицания — выключите для дословной диктовки или включите очистку текста ниже для полной правки по аудио.",
+  "Soften profanity": "Смягчать мат",
+  "Clearer technical tasks (strict, no inventing)": "Чёткие технические задачи (строго, без выдумок)"
 }

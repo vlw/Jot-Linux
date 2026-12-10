@@ -66,7 +66,14 @@ struct GeminiConfig {
 struct FormattingPolicy {
     bool nativeSmart = true;
     bool cleanupPass = false;
-    TranscriptionMode mode() const { return nativeSmart ? TranscriptionMode::Smart : TranscriptionMode::Verbatim; }
+    bool softenProfanity = true;
+    bool technicalSpecs = false;
+    // When cleanup runs, transcribe verbatim so Gemini's built-in smart mode cannot
+    // silently drop contrasts/clauses ("не включай, но включи") before cleanup sees them.
+    TranscriptionMode mode() const
+    {
+        return (nativeSmart && !cleanupPass) ? TranscriptionMode::Smart : TranscriptionMode::Verbatim;
+    }
     bool operator==(const FormattingPolicy &) const = default;
 };
 

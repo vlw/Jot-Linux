@@ -31,7 +31,7 @@ struct Verdict {
     QString reason;
 };
 QString stripArtifacts(const QString &text);
-Verdict validate(const QString &raw, const QString &cleaned);
+Verdict validate(const QString &raw, const QString &cleaned, bool allowProfanityRephrase = false);
 }
 
 // ---------------------------------------------------------------- Prompt
@@ -40,8 +40,10 @@ enum class Tone { Email, WorkChat, PersonalChat, Code, Neutral };
 Tone toneCategory(const QString &appClass);
 /// Static cleanup instructions sent in `systemInstruction` so untrusted speech
 /// stays in user `contents` and Gemini's prefix cache can reuse them.
-QString cleanupInstructions(const QStringList &vocabulary, bool hasAudio);
-QString cleanupPrompt(const QString &raw, const QStringList &vocabulary, bool hasAudio);
+QString cleanupInstructions(const QStringList &vocabulary, bool hasAudio,
+                            bool softenProfanity = true, bool technicalSpecs = false);
+QString cleanupPrompt(const QString &raw, const QStringList &vocabulary, bool hasAudio,
+                      bool softenProfanity = true, bool technicalSpecs = false);
 bool isTerminal(const QString &appClass);
 }
 

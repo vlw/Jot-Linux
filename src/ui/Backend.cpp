@@ -163,6 +163,8 @@ QVariant Backend::setting(const QString &key) const
     if (key == "pauseMediaWhileRecording") return s.pauseMediaWhileRecording();
     if (key == "smartTranscription") return s.smartTranscriptionEnabled();
     if (key == "smartCleanupPass") return s.smartCleanupPassEnabled();
+    if (key == "cleanupSoftenProfanity") return s.cleanupSoftenProfanity();
+    if (key == "cleanupTechnicalSpecs") return s.cleanupTechnicalSpecs();
     if (key == "legacyTranscribeEndpoint") return s.usesLegacyTranscribeEndpoint();
     if (key == "experimentalNoiseHandling") return s.experimentalNoiseHandling();
     if (key == "liveTranscription") return s.liveTranscription();

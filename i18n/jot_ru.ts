@@ -255,10 +255,6 @@ This is not an officially supported Google product.</source>
         <translation>Показывать индикатор в покое</translation>
     </message>
     <message>
-        <source>Removes filler words and applies self-corrections ("at 2 — actually 3") as it transcribes. Turn both this and text cleanup off for word-for-word dictation.</source>
-        <translation>Убирает слова-паразиты и учитывает самоисправления («в 2 — нет, в 3») прямо при распознавании. Для дословной диктовки выключите и это, и очистку текста.</translation>
-    </message>
-    <message>
         <source>Smart transcription</source>
         <translation>Умное распознавание</translation>
     </message>
@@ -299,6 +295,14 @@ This is not an officially supported Google product.</source>
         <translation>%1 — задано в «Дополнительно»</translation>
     </message>
     <message>
+        <source>Soften profanity</source>
+        <translation>Смягчать мат</translation>
+    </message>
+    <message>
+        <source>Clearer technical tasks (strict, no inventing)</source>
+        <translation>Чёткие технические задачи (строго, без выдумок)</translation>
+    </message>
+    <message>
         <source>Add a Gemini API key in Settings → Advanced — cleanup won't run without it.</source>
         <translation>Добавьте ключ Gemini в Настройки → Дополнительно — без него очистка не запустится.</translation>
     </message>
@@ -317,6 +321,14 @@ This is not an officially supported Google product.</source>
     <message>
         <source>Live transcription is unavailable while the legacy transcription endpoint is on in Advanced.</source>
         <translation>Live недоступен, пока в «Дополнительно» включён прежний эндпоинт распознавания.</translation>
+    </message>
+    <message>
+        <source>Automatically switched to verbatim while text cleanup is on so Gemini's built-in smart mode cannot drop phrases before cleanup.</source>
+        <translation>При включённой очистке текста автоматически используется дословное распознавание, чтобы встроенный умный режим Gemini не вырезал фразы до очистки.</translation>
+    </message>
+    <message>
+        <source>Removes filler words and applies self-corrections ("at 2 — actually 3") as it transcribes. Can occasionally drop contrasts or negations — turn off for word-for-word dictation, or enable text cleanup below for full audio-aware editing.</source>
+        <translation>Убирает слова-паразиты и самоисправления («в 2 — нет, в 3») прямо при распознавании. Иногда может съедать противопоставления и отрицания — выключите для дословной диктовки или включите очистку текста ниже для полной правки по аудио.</translation>
     </message>
     <message>
         <source>Better hearing in loud rooms</source>

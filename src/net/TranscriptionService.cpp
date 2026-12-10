@@ -115,7 +115,9 @@ void TranscriptionService::elevenLabsTranscribe(const QString &audioPath, double
     ElevenLabsClient::instance().transcribeRaw(audioPath, duration, !runCleanup, token,
                                                [=, this](const QString &text, const QByteArray &flac, const TranscriptionError &err) {
         if (!err.ok()) { cb({}, err); return; }
-        const FormattingPolicy policy{false, runCleanup};
+        FormattingPolicy policy = options.formatting;
+        policy.nativeSmart = false;
+        policy.cleanupPass = runCleanup;
         const QString modelID = QStringLiteral("elevenlabs/") + ElevenLabsClient::batchModel;
         finishTranscript(text, context, modelID, policy, options.geminiConfig, flac, duration, token,
                          [cb](TranscriptionResult r) { cb(r, {}); });
@@ -186,18 +188,20 @@ void TranscriptionService::finishTranscript(const QString &text, const Dictation
         cb(TranscriptionResult{raw, ReplacementEngine::apply(rules, raw), modelID});
         return;
     }
-    cleanupOrFallback(raw, flacAudio, audioDuration, config, token, [=](QString cleaned, bool applied) {
+    cleanupOrFallback(raw, flacAudio, audioDuration, policy, config, token, [=](QString cleaned, bool applied) {
         const QString finalModelID = applied ? (modelID + "+" + config.cleanupModel) : modelID;
         cb(TranscriptionResult{raw, ReplacementEngine::apply(rules, cleaned), finalModelID});
     });
 }
 
 void TranscriptionService::cleanupOrFallback(const QString &raw, const QByteArray &flacAudio,
-                                             std::optional<double> audioDuration, const GeminiConfig &config,
-                                             CancelToken token, std::function<void(QString, bool)> cb)
+                                             std::optional<double> audioDuration, const FormattingPolicy &policy,
+                                             const GeminiConfig &config, CancelToken token,
+                                             std::function<void(QString, bool)> cb)
 {
     auto &dict = DictionaryStore::instance();
-    const QString systemInstruction = PromptV1::cleanupInstructions(dict.sanitizedVocabulary(), !flacAudio.isEmpty());
+    const QString systemInstruction = PromptV1::cleanupInstructions(
+        dict.sanitizedVocabulary(), !flacAudio.isEmpty(), policy.softenProfanity, policy.technicalSpecs);
     const QString userPrompt = QStringLiteral("Transcript:\n") + raw;
     if (token) token->inCleanup = true;
     const double deadline = TimeoutPolicy::cleanupDeadline(audioDuration);
@@ -214,7 +218,7 @@ void TranscriptionService::cleanupOrFallback(const QString &raw, const QByteArra
             return;
         }
         const QString cleaned = ValidationGate::stripArtifacts(response);
-        const auto verdict = ValidationGate::validate(raw, cleaned);
+        const auto verdict = ValidationGate::validate(raw, cleaned, policy.softenProfanity);
         if (!verdict.accepted) {
             qCWarning(lcTranscription) << "cleanup" << config.cleanupModel << "gate REJECTED (" << verdict.reason
                                        << ") in" << ms << "ms — inserting raw";

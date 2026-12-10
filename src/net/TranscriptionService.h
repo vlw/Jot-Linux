@@ -57,7 +57,7 @@ private:
                               const TranscriptionOptions &options, CancelToken token, ResultCallback cb);
     void maiTranscribe(const QString &audioPath, double duration, MAIStyle style, CancelToken token, ResultCallback cb);
     void cleanupOrFallback(const QString &raw, const QByteArray &flacAudio, std::optional<double> audioDuration,
-                           const GeminiConfig &config, CancelToken token,
+                           const FormattingPolicy &policy, const GeminiConfig &config, CancelToken token,
                            std::function<void(QString text, bool applied)> cb);
 
     // Vocabulary is suppressed once it has PROVABLY broken a request (keyed on the vocabulary itself).

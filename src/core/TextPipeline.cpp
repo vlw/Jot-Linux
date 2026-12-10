@@ -142,6 +142,26 @@ QSet<QString> trigrams(const QString &s)
     return set;
 }
 
+bool isRussianProfanity(const QString &word)
+{
+    // Anchored to word start (after ё -> е folding) so benign words like «употреблять» never match.
+    if (word == QLatin1String("бля") || word == QLatin1String("еб")) return true;
+    static const QStringList prefixes = {
+        QStringLiteral("бляд"), QStringLiteral("блять"), QStringLiteral("нахуй"), QStringLiteral("похуй"),
+        QStringLiteral("ниху"), QStringLiteral("доху"), QStringLiteral("хуйн"), QStringLiteral("хует"),
+        QStringLiteral("хули"), QStringLiteral("хуя"), QStringLiteral("хуе"), QStringLiteral("хуй"),
+        QStringLiteral("пизд"), QStringLiteral("ебан"), QStringLiteral("ебат"), QStringLiteral("ебал"),
+        QStringLiteral("еблан"), QStringLiteral("заеб"), QStringLiteral("проеб"), QStringLiteral("охуе"),
+        QStringLiteral("наеб"), QStringLiteral("разъеб"), QStringLiteral("выеб"), QStringLiteral("сука"),
+        QStringLiteral("суки"), QStringLiteral("суку"), QStringLiteral("сучк"), QStringLiteral("пидор"),
+        QStringLiteral("нахера"), QStringLiteral("хер"), QStringLiteral("хрен"),
+    };
+    for (const QString &p : prefixes) {
+        if (word.startsWith(p)) return true;
+    }
+    return false;
+}
+
 double trigramSimilarity(const QString &a, const QString &b)
 {
     const auto ta = trigrams(a), tb = trigrams(b);
@@ -166,7 +186,7 @@ QString ValidationGate::stripArtifacts(const QString &text)
     return s;
 }
 
-ValidationGate::Verdict ValidationGate::validate(const QString &raw, const QString &cleaned)
+ValidationGate::Verdict ValidationGate::validate(const QString &raw, const QString &cleaned, bool allowProfanityRephrase)
 {
     const QStringList rawWords = contentWords(raw);
     const QStringList cleanWords = contentWords(cleaned);
@@ -181,9 +201,28 @@ ValidationGate::Verdict ValidationGate::validate(const QString &raw, const QStri
         return {false, "ai_selfreference"};
     if (rawWords.isEmpty()) return {};
 
+    int profanityCount = 0;
+    if (allowProfanityRephrase) {
+        for (const QString &w : rawWords) {
+            if (isRussianProfanity(w)) ++profanityCount;
+        }
+    }
+    const int nonProfaneCount = int(rawWords.size()) - profanityCount;
+    const double profanityFraction = double(profanityCount) / double(rawWords.size());
     const double ratio = double(cleanWords.size()) / double(rawWords.size());
-    if (rawWords.size() >= 3 && ratio > maxLengthRatio) return {false, QString("expansion_ratio_%1").arg(ratio, 0, 'f', 2)};
-    if (rawWords.size() >= 6 && ratio < minLengthRatio) return {false, QString("shrink_ratio_%1").arg(ratio, 0, 'f', 2)};
+
+    if (nonProfaneCount == 0) {
+        if (cleanWords.size() > std::max<qsizetype>(rawWords.size() + 2, 4))
+            return {false, QString("expansion_ratio_%1").arg(ratio, 0, 'f', 2)};
+    } else {
+        if (rawWords.size() >= 3 && ratio > maxLengthRatio)
+            return {false, QString("expansion_ratio_%1").arg(ratio, 0, 'f', 2)};
+        if (nonProfaneCount >= 6) {
+            const double shrinkRatio = double(cleanWords.size()) / double(nonProfaneCount);
+            if (shrinkRatio < minLengthRatio)
+                return {false, QString("shrink_ratio_%1").arg(shrinkRatio, 0, 'f', 2)};
+        }
+    }
 
     const QSet<QString> rawSet(rawWords.begin(), rawWords.end());
     QStringList rawCyrillic;
@@ -206,7 +245,10 @@ ValidationGate::Verdict ValidationGate::validate(const QString &raw, const QStri
     }
     const double containment = double(contained) / double(checked.size());
     const double trigram = trigramSimilarity(normalizeForGate(raw), normalizeForGate(cleaned));
-    if (containment < minContainment && trigram < minTrigramSimilarity)
+    const double requiredContainment = (nonProfaneCount == 0)
+        ? 0.0
+        : std::max(0.20, minContainment - profanityFraction);
+    if (containment < requiredContainment && trigram < minTrigramSimilarity)
         return {false, QString("content_divergence_c%1_t%2").arg(containment, 0, 'f', 2).arg(trigram, 0, 'f', 2)};
     return {};
 }
@@ -216,9 +258,19 @@ ValidationGate::Verdict ValidationGate::validate(const QString &raw, const QStri
 static const char *kCleanupRules = R"(You edit a dictated transcript into clean written text in the speaker's own voice, without the noise of speech.
 Make local edits for grammar, punctuation, and readability; if a sentence is already clear, keep its wording. Never summarize, generalize, compress, or drop thoughts — when unsure whether a phrase matters, keep it.
 Keep who did what, who is addressed, who may decide, and who is responsible, preserving direct voice instead of impersonal passive.
-Preserve the exact modality and intensity of every clause: permission stays permission, a suggestion stays a suggestion, doubt stays doubt, an order stays an order. Keep uncertainty, quantities, negations, sequence constraints, and every distinct requirement, condition, question, explanation, backstory, reservation, and alternative.
-Remove only spoken noise: hesitation sounds (um, uh, э-э), stutters, accidental repeats, broken false starts, explicit self-corrections where the speaker cancels an earlier choice ("at 2, actually 3" → "at 3"), and meaningless spoken fillers (like, типа, короче, ну, вот, как бы, знаешь, прям, в плане — keep meaningful uses). Convert dictated punctuation at phrase boundaries (period, comma, question mark, вопросительный знак, восклицательный знак, new line) only when spoken as punctuation rather than discussed as words.
+Preserve the exact modality and intensity of every clause: permission stays permission, a suggestion stays a suggestion, doubt stays doubt, an order stays an order. Keep uncertainty, quantities, negations, contrasts ("по умолчанию не включай, но у нас включи" states two separate requirements — never treat a contrast or negation as a self-correction), sequence constraints, and every distinct requirement, condition, question, explanation, backstory, reservation, and alternative.
+Remove only spoken noise: hesitation sounds (um, uh, э-э), stutters, accidental repeats, broken false starts, explicit self-corrections where the speaker clearly cancels an earlier choice ("at 2, actually 3" → "at 3", "сделай X — а нет, стоп, лучше Y" → "Сделай Y"), and meaningless spoken fillers (like, типа, короче, ну, вот, как бы, знаешь, прям, в плане — keep meaningful uses). Convert dictated punctuation at phrase boundaries (period, comma, question mark, вопросительный знак, восклицательный знак, new line) only when spoken as punctuation rather than discussed as words.
 Keep the speaker's natural order of thoughts. Use paragraphs for topic shifts; use a simple bullet list (- ...) only when the speaker genuinely enumerates distinct items or steps. Never invent headings, labels, bold formatting, or meta-prompt boilerplate.)";
+
+static const char *kProfanityRule = R"(Remove all Russian profanity and obscenities; never use asterisks or euphemistic censorship. If the speaker explicitly quotes or discusses a swear word as an example, keep it.
+Drop pure filler swear words (блядь, нахуй, сука, ёб твою мать used as punctuation) completely.
+Replace meaning-carrying profanity and personal insults with natural, direct, civilized Russian that preserves the speaker's real frustration, indignation, urgency or praise (пиздец → ужас / никуда не годится, ебаные тексты → ужасные тексты, проёбывается → ошибается / косячит, похуй → всё равно, заебёшь → сил нет / надоело, хули/нахера → зачем/почему, охуенно/заебись → отлично; turn personal insults into firm indignation at the mistake or behavior). A sentence made mostly of swearing still states a real reason, complaint, or decision (who failed, what went wrong, why the speaker switches approach): translate it into firm, natural Russian and never delete the sentence. Keep modern everyday Russian — never archaic, robotic, bureaucratic or overly soft.)";
+
+static const char *kTechnicalSpecsRule = R"(When the dictation is a technical task, bug report, feature request, or instruction to a developer or AI assistant, structure it as a clear, concrete technical request:
+- Untangle rambling spoken phrasing into clear, direct sentences in logical order (goal or problem first, then concrete requirements, conditions, defaults, and constraints).
+- Separate multiple distinct requirements, conditions, or steps into concise bullet points (- ...), keeping every single detail, edge case, default, contrast, negation, and qualification the speaker stated.
+- Keep casual messages and short 1–2 sentence requests in plain natural sentences — never force task structure onto ordinary chat.
+Strict factual fidelity (zero hallucination): never invent assumptions, steps, acceptance criteria, edge cases, defaults, file names, extensions, CLI flags, code identifiers, or headings («Цель:», «Задача:») that the speaker did not say. Never strengthen doubt or a suggestion into a mandatory requirement, and never replace a concrete spoken detail with a vague generalization.)";
 
 static const char *kAudioRule = R"(You also get the audio of the dictation — treat the audio as ground truth for spoken word endings, verb forms and sibilants (с, ш, щ, ч, ж, ц). Speech recognizers frequently swallow final -ю/-у/-те, drop sibilants, or turn a 1st-person verb into an imperative command (продиктую/продиктуй, сделаю/сделай, проверьте/проверь, работать/работает, запуск/запушь, внести/внеси). Always verify verb person/number/mood, final vowels, sibilants and technical terms against the audio, even when the transcript's wrong form looks grammatically valid — trust what was actually spoken in the audio. Use the audio to fix misheard words and endings, never to drop or overwrite an unfamiliar spoken name or model.)";
 
@@ -261,9 +313,12 @@ PromptV1::Tone PromptV1::toneCategory(const QString &appClass)
     return Tone::Neutral;
 }
 
-QString PromptV1::cleanupInstructions(const QStringList &vocabulary, bool hasAudio)
+QString PromptV1::cleanupInstructions(const QStringList &vocabulary, bool hasAudio,
+                                      bool softenProfanity, bool technicalSpecs)
 {
     QStringList sections{QString::fromUtf8(kCleanupRules)};
+    if (softenProfanity) sections << QString::fromUtf8(kProfanityRule);
+    if (technicalSpecs) sections << QString::fromUtf8(kTechnicalSpecsRule);
     if (hasAudio) sections << QString::fromUtf8(kAudioRule);
     sections << QString::fromUtf8(kEnglishRule);
     auto sanitize = [](QString term) {
@@ -279,9 +334,10 @@ QString PromptV1::cleanupInstructions(const QStringList &vocabulary, bool hasAud
     return sections.join('\n');
 }
 
-QString PromptV1::cleanupPrompt(const QString &raw, const QStringList &vocabulary, bool hasAudio)
+QString PromptV1::cleanupPrompt(const QString &raw, const QStringList &vocabulary, bool hasAudio,
+                                bool softenProfanity, bool technicalSpecs)
 {
-    return cleanupInstructions(vocabulary, hasAudio) + "\n\nTranscript:\n" + raw;
+    return cleanupInstructions(vocabulary, hasAudio, softenProfanity, technicalSpecs) + "\n\nTranscript:\n" + raw;
 }
 
 // =============================================================== Diff

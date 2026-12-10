@@ -433,7 +433,7 @@ LiveTranscriber *LiveTranscriber::create(const DictationContext &context, double
         const QString key = SecretStore::instance().geminiKey();
         if (key.isEmpty()) return nullptr;
         LiveSetup setup;
-        setup.smart = options.formatting.nativeSmart;
+        setup.smart = options.formatting.mode() == TranscriptionMode::Smart;
         setup.customVocabulary = DictionaryStore::instance().vocabulary();
         auto *session = new LiveSession(key, setup, ringSeconds);
         const QString modelID = "gemini-3.5-transcribe-live/" + modeKey(options.formatting.mode());
@@ -454,7 +454,9 @@ LiveTranscriber *LiveTranscriber::create(const DictationContext &context, double
         const QStringList terms = DictionaryStore::instance().sanitizedVocabulary();
         auto *session = new ElevenLabsLiveSession(key, !runCleanup, terms, ringSeconds);
         const QString modelID = QStringLiteral("elevenlabs/") + ElevenLabsClient::liveModel;
-        const FormattingPolicy policy{false, runCleanup};
+        FormattingPolicy policy = options.formatting;
+        policy.nativeSmart = false;
+        policy.cleanupPass = runCleanup;
         return new LiveTranscriber(session, std::move(ctx), modelID, policy, std::move(stats), parent);
     }
 

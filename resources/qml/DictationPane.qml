@@ -99,11 +99,19 @@ PaneScroll {
     JSection {
         theme: pane.theme
         visible: pane.gemini
-        footer: qsTr("Removes filler words and applies self-corrections (\"at 2 — actually 3\") as it transcribes. Turn both this and text cleanup off for word-for-word dictation.")
+        footer: pane.activeCleanup
+            ? qsTr("Automatically switched to verbatim while text cleanup is on so Gemini's built-in smart mode cannot drop phrases before cleanup.")
+            : qsTr("Removes filler words and applies self-corrections (\"at 2 — actually 3\") as it transcribes. Can occasionally drop contrasts or negations — turn off for word-for-word dictation, or enable text cleanup below for full audio-aware editing.")
         JRow {
             theme: pane.theme
+            enabled: !pane.activeCleanup
             label: qsTr("Smart transcription")
-            JSwitch { theme: pane.theme; checked: (pane.r, jot.setting("smartTranscription")); onToggled: v => jot.setSetting("smartTranscription", v) }
+            JSwitch {
+                theme: pane.theme
+                enabled: !pane.activeCleanup
+                checked: (pane.r, jot.setting("smartTranscription"))
+                onToggled: v => jot.setSetting("smartTranscription", v)
+            }
         }
     }
 
@@ -141,6 +149,26 @@ PaneScroll {
                 }
                 current: cur === "gemini-3.8-flash" ? "" : cur
                 onPicked: v => jot.setSetting("cleanupModelOverride", v)
+            }
+        }
+        JRow {
+            theme: pane.theme
+            visible: pane.activeCleanup
+            label: qsTr("Soften profanity")
+            JSwitch {
+                theme: pane.theme
+                checked: (pane.r, jot.setting("cleanupSoftenProfanity"))
+                onToggled: v => jot.setSetting("cleanupSoftenProfanity", v)
+            }
+        }
+        JRow {
+            theme: pane.theme
+            visible: pane.activeCleanup
+            label: qsTr("Clearer technical tasks (strict, no inventing)")
+            JSwitch {
+                theme: pane.theme
+                checked: (pane.r, jot.setting("cleanupTechnicalSpecs"))
+                onToggled: v => jot.setSetting("cleanupTechnicalSpecs", v)
             }
         }
         Text {
