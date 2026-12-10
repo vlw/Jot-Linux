@@ -400,6 +400,28 @@ private slots:
             QStringLiteral("Нужно употреблять воду и застрахует банк"),
             QStringLiteral("Совсем другой текст про погоду и море"), true).accepted);
     }
+
+    void openRouterBalanceParsing()
+    {
+        auto b = TranscriptionService::parseOpenRouterKeyInfo(
+            R"({"data":{"limit":10.0,"limit_remaining":6.42,"usage":3.58}})");
+        QVERIFY(b.limit && qFuzzyCompare(*b.limit, 10.0));
+        QVERIFY(b.remaining && qFuzzyCompare(*b.remaining, 6.42));
+        QVERIFY(b.usage && qFuzzyCompare(*b.usage, 3.58));
+
+        // Unlimited key (limit: null) preserves usage and leaves limit/remaining unset
+        auto unlim = TranscriptionService::parseOpenRouterKeyInfo(
+            R"({"data":{"limit":null,"limit_remaining":null,"usage":1.25}})");
+        QVERIFY(!unlim.limit.has_value());
+        QVERIFY(!unlim.remaining.has_value());
+        QVERIFY(unlim.usage && qFuzzyCompare(*unlim.usage, 1.25));
+
+        // Account credits fallback computes remaining = max(0, total - used)
+        auto cred = TranscriptionService::parseOpenRouterCredits(
+            R"({"data":{"total_credits":25.0,"total_usage":5.5}})");
+        QVERIFY(cred.limit && qFuzzyCompare(*cred.limit, 25.0));
+        QVERIFY(cred.remaining && qFuzzyCompare(*cred.remaining, 19.5));
+    }
 };
 
 QTEST_MAIN(CoreTests)

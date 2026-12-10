@@ -290,9 +290,51 @@ static void openRouterRequest(const QString &path, const QString &key, const QBy
     });
 }
 
-void TranscriptionService::validateOpenRouterKey(const QString &key, std::function<void(TranscriptionError)> cb)
+TranscriptionService::OpenRouterBalance TranscriptionService::parseOpenRouterKeyInfo(const QByteArray &data)
 {
-    openRouterRequest("key", key, {}, 15, nullptr, [cb](QByteArray, TranscriptionError e) { cb(e); });
+    OpenRouterBalance out;
+    const QJsonObject d = QJsonDocument::fromJson(data).object().value("data").toObject();
+    if (d.value("limit").isDouble() && d.value("limit").toDouble() > 0.0) {
+        out.limit = d.value("limit").toDouble();
+        if (d.value("limit_remaining").isDouble())
+            out.remaining = std::max(0.0, d.value("limit_remaining").toDouble());
+        else if (d.value("usage").isDouble())
+            out.remaining = std::max(0.0, *out.limit - d.value("usage").toDouble());
+    }
+    if (d.value("usage").isDouble()) out.usage = std::max(0.0, d.value("usage").toDouble());
+    return out;
+}
+
+TranscriptionService::OpenRouterBalance TranscriptionService::parseOpenRouterCredits(const QByteArray &data)
+{
+    OpenRouterBalance out;
+    const QJsonObject d = QJsonDocument::fromJson(data).object().value("data").toObject();
+    if (d.value("total_credits").isDouble() && d.value("total_credits").toDouble() > 0.0) {
+        const double total = d.value("total_credits").toDouble();
+        const double used = d.value("total_usage").toDouble(0.0);
+        out.limit = total;
+        out.remaining = std::max(0.0, total - used);
+        out.usage = std::max(0.0, used);
+    }
+    return out;
+}
+
+void TranscriptionService::validateOpenRouterKey(const QString &key,
+                                                 std::function<void(const OpenRouterBalance &, TranscriptionError)> cb)
+{
+    openRouterRequest("key", key, {}, 15, nullptr, [key, cb](QByteArray data, TranscriptionError e) {
+        if (!e.ok()) { cb({}, e); return; }
+        OpenRouterBalance info = parseOpenRouterKeyInfo(data);
+        if (info.limit && info.remaining) { cb(info, {}); return; }
+        // Key has no per-key cap — probe account credits for a total/remaining progress bar.
+        openRouterRequest("credits", key, {}, 10, nullptr, [info, cb](QByteArray cdata, TranscriptionError cerr) {
+            if (cerr.ok()) {
+                OpenRouterBalance acct = parseOpenRouterCredits(cdata);
+                if (acct.limit && acct.remaining) { cb(acct, {}); return; }
+            }
+            cb(info, {});
+        });
+    });
 }
 
 void TranscriptionService::maiTranscribe(const QString &audioPath, double duration, MAIStyle style, CancelToken token,

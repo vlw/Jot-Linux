@@ -84,6 +84,10 @@ This is not an officially supported Google product.</source>
         <translation>Получить ключ в Google AI Studio</translation>
     </message>
     <message>
+        <source>Cloud Billing</source>
+        <translation>Биллинг Google Cloud</translation>
+    </message>
+    <message>
         <source>ElevenLabs API key — Scribe v3</source>
         <translation>Ключ API ElevenLabs — Scribe v3</translation>
     </message>
@@ -134,6 +138,18 @@ This is not an officially supported Google product.</source>
     <message>
         <source>Paste your OpenRouter key</source>
         <translation>Вставьте ключ OpenRouter</translation>
+    </message>
+    <message>
+        <source>Checking balance…</source>
+        <translation>Проверяю баланс…</translation>
+    </message>
+    <message>
+        <source>Not checked yet</source>
+        <translation>Ещё не проверялось</translation>
+    </message>
+    <message>
+        <source>Refresh</source>
+        <translation>Обновить</translation>
     </message>
     <message>
         <source>Validate Saved Key</source>
@@ -1225,10 +1241,6 @@ they're spelled right in every dictation.</source>
         <translation>Не удалось сохранить ключ OpenRouter в бумажник</translation>
     </message>
     <message>
-        <source>OpenRouter key is valid</source>
-        <translation>Ключ OpenRouter действителен</translation>
-    </message>
-    <message>
         <source>ElevenLabs credits exhausted — add credits. Saved key unchanged.</source>
         <translation>Кредиты ElevenLabs исчерпаны — пополните баланс. Сохранённый ключ не изменён.</translation>
     </message>
@@ -1241,8 +1253,48 @@ they're spelled right in every dictation.</source>
         <translation>Не удалось сохранить ключ ElevenLabs в бумажник</translation>
     </message>
     <message>
-        <source>ElevenLabs key is valid (%1 of %2 credits left)</source>
-        <translation>Ключ ElevenLabs действителен (осталось %1 из %2 кредитов)</translation>
+        <source>Key is valid — Google API does not report credit balance</source>
+        <translation>Ключ действителен — Google API не отдаёт остаток кредитов</translation>
+    </message>
+    <message>
+        <source>Could not reach Google API</source>
+        <translation>Не удалось связаться с Google API</translation>
+    </message>
+    <message>
+        <source>Key was rejected by Google API</source>
+        <translation>Google API отклонил ключ</translation>
+    </message>
+    <message>
+        <source>%1 of %2 credits left (%3%)</source>
+        <translation>Осталось %1 из %2 кредитов (%3%)</translation>
+    </message>
+    <message>
+        <source>ElevenLabs credits exhausted — add credits</source>
+        <translation>Кредиты ElevenLabs исчерпаны — пополните баланс</translation>
+    </message>
+    <message>
+        <source>Could not check ElevenLabs: %1</source>
+        <translation>Не удалось проверить ElevenLabs: %1</translation>
+    </message>
+    <message>
+        <source>Key is valid (scoped key — credit balance unavailable)</source>
+        <translation>Ключ действителен (ограниченный ключ — баланс недоступен)</translation>
+    </message>
+    <message>
+        <source>Could not check OpenRouter: %1</source>
+        <translation>Не удалось проверить OpenRouter: %1</translation>
+    </message>
+    <message>
+        <source>$%1 of $%2 left (%3%)</source>
+        <translation>Осталось $%1 из $%2 (%3%)</translation>
+    </message>
+    <message>
+        <source>Key is valid ($%1 spent, no limit set)</source>
+        <translation>Ключ действителен (потрачено $%1, лимит не задан)</translation>
+    </message>
+    <message>
+        <source>Key is valid</source>
+        <translation>Ключ действителен</translation>
     </message>
     <message>
         <source>ElevenLabs key is valid</source>

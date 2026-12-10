@@ -18,6 +18,7 @@ RowLayout {
         font: root.theme.body
         color: enabled ? root.theme.ink : root.theme.inkVariant
         Layout.fillWidth: true
+        Layout.minimumWidth: 0
         wrapMode: Text.WordWrap
         visible: root.label !== ""
     }

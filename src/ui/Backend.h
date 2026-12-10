@@ -2,6 +2,7 @@
 // About) and onboarding. One context property, "jot".
 #pragma once
 
+#include <QMap>
 #include <QObject>
 #include <QPointer>
 #include <QVariant>
@@ -98,6 +99,12 @@ public:
     Q_INVOKABLE bool removeOpenRouterKey();
     Q_INVOKABLE void validateElevenLabsKey(const QString &key);
     Q_INVOKABLE bool removeElevenLabsKey();
+    Q_INVOKABLE QVariantMap providerBalance(const QString &provider) const;
+    Q_INVOKABLE void refreshBalances(bool force = false);
+    Q_INVOKABLE void refreshProviderBalance(const QString &provider, bool force = false);
+
+    static constexpr qint64 balanceRefreshCooldownMs = 5 * 60 * 1000;
+    static bool shouldRefreshBalance(qint64 lastCheckedMs, qint64 nowMs, bool force);
 
     // history
     Q_INVOKABLE QVariantMap historyStats() const;
@@ -138,7 +145,19 @@ signals:
     void elevenLabsResult(bool ok, const QString &message);
 
 private:
+    struct ProviderBalanceState {
+        qint64 checkedAtMs = 0;
+        bool checking = false;
+        bool ok = false;
+        bool hasBalance = false;
+        double percent = 0.0;
+        QString summary;
+        QString error;
+        QString checkedTime;
+    };
+    void setBalanceState(const QString &provider, const ProviderBalanceState &st);
     QVariantMap recordToMap(const struct DictationRecord &r) const;
+    QMap<QString, ProviderBalanceState> m_balances;
     DictationController *m_controller;
     QQmlApplicationEngine *m_mainEngine = nullptr;
     QQmlApplicationEngine *m_onboardingEngine = nullptr;

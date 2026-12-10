@@ -12,6 +12,8 @@ PaneScroll {
     property string elMessage: ""
     property bool elChecking: false
 
+    Component.onCompleted: jot.refreshBalances(false)
+
     Connections {
         target: jot
         function onGeminiKeyResult(status, message) {
@@ -22,12 +24,12 @@ PaneScroll {
         }
         function onOpenRouterResult(ok, message) {
             pane.orChecking = false
-            pane.orMessage = message
+            pane.orMessage = ok ? "" : message
             if (ok) orField.text = ""
         }
         function onElevenLabsResult(ok, message) {
             pane.elChecking = false
-            pane.elMessage = message
+            pane.elMessage = ok ? "" : message
             if (ok) elField.text = ""
         }
     }
@@ -60,8 +62,11 @@ PaneScroll {
             }
         }
         Text {
+            Layout.fillWidth: true
             Layout.leftMargin: 12
+            Layout.rightMargin: 12
             visible: text !== ""
+            wrapMode: Text.WordWrap
             font: pane.theme.labelSmall
             color: pane.geminiStatus === "savedOffline" ? pane.theme.inkVariant : pane.theme.error
             text: pane.geminiStatus === "invalid" && jot.geminiKeyStored() ? qsTr("That key didn't work — your saved key is unchanged.")
@@ -69,32 +74,44 @@ PaneScroll {
                 : pane.geminiStatus === "saveFailed" ? qsTr("The key validated but couldn't be saved to your wallet — try again.")
                 : pane.geminiStatus === "savedOffline" ? qsTr("You look offline — key saved; it'll be checked on your first dictation.") : ""
         }
-        RowLayout {
+        Item {
+            Layout.fillWidth: true
             Layout.margins: 12
-            spacing: 10
-            JButton {
-                id: saveGemini
-                theme: pane.theme
-                text: geminiField.text.trim() === "" && (pane.r, jot.geminiKeyStored()) ? qsTr("Validate Saved Key") : qsTr("Save & Validate")
-                enabled: pane.geminiStatus !== "validating" && (geminiField.text.trim() !== "" || (pane.r, jot.geminiKeyStored()))
-                onClicked: { pane.geminiStatus = "validating"; jot.validateGeminiKey(geminiField.text, false) }
+            implicitHeight: geminiActions.implicitHeight
+            Flow {
+                id: geminiActions
+                width: parent.width
+                spacing: 8
+                JButton {
+                    id: saveGemini
+                    theme: pane.theme
+                    text: geminiField.text.trim() === "" && (pane.r, jot.geminiKeyStored()) ? qsTr("Validate Saved Key") : qsTr("Save & Validate")
+                    enabled: pane.geminiStatus !== "validating" && (geminiField.text.trim() !== "" || (pane.r, jot.geminiKeyStored()))
+                    onClicked: { pane.geminiStatus = "validating"; jot.validateGeminiKey(geminiField.text, false) }
+                }
+                JButton {
+                    theme: pane.theme
+                    text: qsTr("Copy")
+                    doneText: qsTr("Copied")
+                    visible: (pane.r, jot.geminiKeyStored())
+                    onClicked: jot.copyStoredKey("gemini")
+                }
+                JButton {
+                    theme: pane.theme
+                    kind: "destructive"
+                    text: qsTr("Remove Key…")
+                    visible: (pane.r, jot.geminiKeyStored())
+                    onClicked: { jot.removeGeminiKey(); pane.geminiStatus = "missing" }
+                }
+                JButton { theme: pane.theme; kind: "link"; height: 30; text: qsTr("Get a key in Google AI Studio"); onClicked: jot.openUrl("https://aistudio.google.com/apikey") }
             }
-            JButton {
-                theme: pane.theme
-                text: qsTr("Copy")
-                doneText: qsTr("Copied")
-                visible: (pane.r, jot.geminiKeyStored())
-                onClicked: jot.copyStoredKey("gemini")
-            }
-            JButton {
-                theme: pane.theme
-                kind: "destructive"
-                text: qsTr("Remove Key…")
-                visible: (pane.r, jot.geminiKeyStored())
-                onClicked: { jot.removeGeminiKey(); pane.geminiStatus = "missing" }
-            }
-            Item { Layout.fillWidth: true }
-            JButton { theme: pane.theme; kind: "link"; text: qsTr("Get a key in Google AI Studio"); onClicked: jot.openUrl("https://aistudio.google.com/apikey") }
+        }
+        BalanceBar {
+            theme: pane.theme
+            provider: "gemini"
+            stored: (pane.r, jot.geminiKeyStored())
+            billingLabel: qsTr("Cloud Billing")
+            billingUrl: "https://console.cloud.google.com/billing"
         }
     }
 
@@ -116,42 +133,57 @@ PaneScroll {
                     : qsTr("Paste your ElevenLabs key")
             }
         }
-        RowLayout {
+        Item {
+            Layout.fillWidth: true
             Layout.margins: 12
-            spacing: 10
-            JButton {
-                theme: pane.theme
-                text: elField.text === "" ? qsTr("Validate Saved Key") : qsTr("Save & Validate")
-                enabled: !pane.elChecking && (elField.text !== "" || (pane.r, jot.elevenLabsKeyStored()))
-                onClicked: { pane.elChecking = true; pane.elMessage = qsTr("Checking ElevenLabs…"); jot.validateElevenLabsKey(elField.text) }
+            implicitHeight: elActions.implicitHeight
+            Flow {
+                id: elActions
+                width: parent.width
+                spacing: 8
+                JButton {
+                    theme: pane.theme
+                    text: elField.text === "" ? qsTr("Validate Saved Key") : qsTr("Save & Validate")
+                    enabled: !pane.elChecking && (elField.text !== "" || (pane.r, jot.elevenLabsKeyStored()))
+                    onClicked: { pane.elChecking = true; pane.elMessage = qsTr("Checking ElevenLabs…"); jot.validateElevenLabsKey(elField.text) }
+                }
+                JButton {
+                    theme: pane.theme
+                    text: qsTr("Copy")
+                    doneText: qsTr("Copied")
+                    visible: (pane.r, jot.elevenLabsKeyStored())
+                    enabled: !pane.elChecking
+                    onClicked: jot.copyStoredKey("elevenlabs")
+                }
+                JButton {
+                    theme: pane.theme
+                    kind: "destructive"
+                    text: qsTr("Remove ElevenLabs Key")
+                    visible: (pane.r, jot.elevenLabsKeyStored())
+                    enabled: !pane.elChecking
+                    onClicked: pane.elMessage = jot.removeElevenLabsKey() ? qsTr("ElevenLabs key removed") : qsTr("Could not remove the ElevenLabs key from the wallet")
+                }
+                Item {
+                    visible: pane.elChecking
+                    width: 20; height: 30
+                    BusyIndicator { anchors.centerIn: parent; running: pane.elChecking; width: 20; height: 20 }
+                }
+                JButton { theme: pane.theme; kind: "link"; height: 30; text: qsTr("ElevenLabs API keys"); onClicked: jot.openUrl("https://elevenlabs.io/app/settings/api-keys") }
             }
-            JButton {
-                theme: pane.theme
-                text: qsTr("Copy")
-                doneText: qsTr("Copied")
-                visible: (pane.r, jot.elevenLabsKeyStored())
-                enabled: !pane.elChecking
-                onClicked: jot.copyStoredKey("elevenlabs")
-            }
-            JButton {
-                theme: pane.theme
-                kind: "destructive"
-                text: qsTr("Remove ElevenLabs Key")
-                visible: (pane.r, jot.elevenLabsKeyStored())
-                enabled: !pane.elChecking
-                onClicked: pane.elMessage = jot.removeElevenLabsKey() ? qsTr("ElevenLabs key removed") : qsTr("Could not remove the ElevenLabs key from the wallet")
-            }
-            BusyIndicator { running: pane.elChecking; visible: running; implicitWidth: 20; implicitHeight: 20 }
-            Item { Layout.fillWidth: true }
-            JButton { theme: pane.theme; kind: "link"; text: qsTr("ElevenLabs API keys"); onClicked: jot.openUrl("https://elevenlabs.io/app/settings/api-keys") }
+        }
+        BalanceBar {
+            theme: pane.theme
+            provider: "elevenlabs"
+            stored: (pane.r, jot.elevenLabsKeyStored())
         }
         Text {
             Layout.leftMargin: 12
+            Layout.rightMargin: 12
             Layout.bottomMargin: 8
             visible: pane.elMessage !== ""
             text: pane.elMessage
             font: pane.theme.labelSmall
-            color: pane.theme.inkVariant
+            color: pane.theme.error
             wrapMode: Text.WordWrap
             Layout.fillWidth: true
         }
@@ -175,42 +207,57 @@ PaneScroll {
                     : qsTr("Paste your OpenRouter key")
             }
         }
-        RowLayout {
+        Item {
+            Layout.fillWidth: true
             Layout.margins: 12
-            spacing: 10
-            JButton {
-                theme: pane.theme
-                text: orField.text === "" ? qsTr("Validate Saved Key") : qsTr("Save & Validate")
-                enabled: !pane.orChecking && (orField.text !== "" || (pane.r, jot.openRouterKeyStored()))
-                onClicked: { pane.orChecking = true; pane.orMessage = qsTr("Checking OpenRouter…"); jot.validateOpenRouterKey(orField.text) }
+            implicitHeight: orActions.implicitHeight
+            Flow {
+                id: orActions
+                width: parent.width
+                spacing: 8
+                JButton {
+                    theme: pane.theme
+                    text: orField.text === "" ? qsTr("Validate Saved Key") : qsTr("Save & Validate")
+                    enabled: !pane.orChecking && (orField.text !== "" || (pane.r, jot.openRouterKeyStored()))
+                    onClicked: { pane.orChecking = true; pane.orMessage = qsTr("Checking OpenRouter…"); jot.validateOpenRouterKey(orField.text) }
+                }
+                JButton {
+                    theme: pane.theme
+                    text: qsTr("Copy")
+                    doneText: qsTr("Copied")
+                    visible: (pane.r, jot.openRouterKeyStored())
+                    enabled: !pane.orChecking
+                    onClicked: jot.copyStoredKey("openrouter")
+                }
+                JButton {
+                    theme: pane.theme
+                    kind: "destructive"
+                    text: qsTr("Remove OpenRouter Key")
+                    visible: (pane.r, jot.openRouterKeyStored())
+                    enabled: !pane.orChecking
+                    onClicked: pane.orMessage = jot.removeOpenRouterKey() ? qsTr("OpenRouter key removed") : qsTr("Could not remove the OpenRouter key from the wallet")
+                }
+                Item {
+                    visible: pane.orChecking
+                    width: 20; height: 30
+                    BusyIndicator { anchors.centerIn: parent; running: pane.orChecking; width: 20; height: 20 }
+                }
+                JButton { theme: pane.theme; kind: "link"; height: 30; text: qsTr("OpenRouter keys and credits"); onClicked: jot.openUrl("https://openrouter.ai/settings/keys") }
             }
-            JButton {
-                theme: pane.theme
-                text: qsTr("Copy")
-                doneText: qsTr("Copied")
-                visible: (pane.r, jot.openRouterKeyStored())
-                enabled: !pane.orChecking
-                onClicked: jot.copyStoredKey("openrouter")
-            }
-            JButton {
-                theme: pane.theme
-                kind: "destructive"
-                text: qsTr("Remove OpenRouter Key")
-                visible: (pane.r, jot.openRouterKeyStored())
-                enabled: !pane.orChecking
-                onClicked: pane.orMessage = jot.removeOpenRouterKey() ? qsTr("OpenRouter key removed") : qsTr("Could not remove the OpenRouter key from the wallet")
-            }
-            BusyIndicator { running: pane.orChecking; visible: running; implicitWidth: 20; implicitHeight: 20 }
-            Item { Layout.fillWidth: true }
-            JButton { theme: pane.theme; kind: "link"; text: qsTr("OpenRouter keys and credits"); onClicked: jot.openUrl("https://openrouter.ai/settings/keys") }
+        }
+        BalanceBar {
+            theme: pane.theme
+            provider: "openrouter"
+            stored: (pane.r, jot.openRouterKeyStored())
         }
         Text {
             Layout.leftMargin: 12
+            Layout.rightMargin: 12
             Layout.bottomMargin: 8
             visible: pane.orMessage !== ""
             text: pane.orMessage
             font: pane.theme.labelSmall
-            color: pane.theme.inkVariant
+            color: pane.theme.error
             wrapMode: Text.WordWrap
             Layout.fillWidth: true
         }
@@ -232,8 +279,11 @@ PaneScroll {
             }
         }
         Text {
+            Layout.fillWidth: true
             Layout.leftMargin: 12
+            Layout.rightMargin: 12
             visible: endpoint.text.trim() !== "" && !jot.usableEndpoint(endpoint.text)
+            wrapMode: Text.WordWrap
             text: qsTr("Not a valid http(s) URL — the default endpoint is being used.")
             font: pane.theme.labelSmall
             color: pane.theme.error
@@ -270,4 +320,74 @@ PaneScroll {
         }
     }
     Item { Layout.preferredHeight: 12 }
+
+    component BalanceBar: ColumnLayout {
+        id: bar
+        property var theme
+        property string provider: ""
+        property bool stored: false
+        property string billingLabel: ""
+        property string billingUrl: ""
+        readonly property var info: (pane.r, jot.providerBalance(provider))
+        visible: stored
+        Layout.fillWidth: true
+        Layout.leftMargin: 12
+        Layout.rightMargin: 12
+        Layout.bottomMargin: 10
+        spacing: 6
+
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: 8
+            Text {
+                Layout.fillWidth: true
+                Layout.minimumWidth: 0
+                wrapMode: Text.WordWrap
+                font: bar.theme.labelSmall
+                color: bar.info.error !== "" ? bar.theme.error : bar.theme.inkVariant
+                text: bar.info.checking ? qsTr("Checking balance…")
+                    : bar.info.error !== "" ? bar.info.error
+                    : bar.info.summary !== "" ? bar.info.summary
+                    : qsTr("Not checked yet")
+            }
+            JButton {
+                visible: bar.billingLabel !== "" && bar.billingUrl !== "" && !bar.info.hasBalance && bar.info.error === ""
+                theme: bar.theme
+                kind: "link"
+                text: bar.billingLabel
+                onClicked: jot.openUrl(bar.billingUrl)
+            }
+            Text {
+                visible: bar.info.checkedTime !== "" && !bar.info.checking
+                text: bar.info.checkedTime
+                font: bar.theme.labelSmall
+                color: Qt.rgba(bar.theme.inkVariant.r, bar.theme.inkVariant.g, bar.theme.inkVariant.b, 0.7)
+            }
+            JButton {
+                theme: bar.theme
+                small: true
+                icon: "view-refresh"
+                text: qsTr("Refresh")
+                enabled: !bar.info.checking
+                onClicked: jot.refreshProviderBalance(bar.provider, true)
+            }
+        }
+
+        Rectangle {
+            visible: bar.info.hasBalance
+            Layout.fillWidth: true
+            implicitHeight: 6
+            radius: 3
+            color: Qt.rgba(bar.theme.inkVariant.r, bar.theme.inkVariant.g, bar.theme.inkVariant.b, 0.16)
+            Rectangle {
+                width: parent.width * Math.max(0, Math.min(1, Number(bar.info.percent) / 100.0))
+                height: parent.height
+                radius: 3
+                color: bar.info.percent <= 10 ? bar.theme.error
+                     : bar.info.percent <= 25 ? bar.theme.tileOrange
+                     : bar.theme.gGreen
+                Behavior on width { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
+            }
+        }
+    }
 }

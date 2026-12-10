@@ -22,11 +22,14 @@
 #include <QAudioOutput>
 #include <QClipboard>
 #include <QCoreApplication>
+#include <QDateTime>
 #include <QDesktopServices>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QFontDatabase>
 #include <QGuiApplication>
+#include <QLocale>
 #include <QMediaPlayer>
 #include <QMimeData>
 #include <QQmlApplicationEngine>
@@ -395,6 +398,150 @@ bool Backend::copyStoredKey(const QString &account) const
     return true;
 }
 
+static QString formatPercent(double pct)
+{
+    const double c = std::clamp(pct, 0.0, 100.0);
+    return (c > 0.0 && c < 10.0) ? QString::number(c, 'f', 1) : QString::number(qRound(c));
+}
+
+bool Backend::shouldRefreshBalance(qint64 lastCheckedMs, qint64 nowMs, bool force)
+{
+    if (force || lastCheckedMs <= 0) return true;
+    return (nowMs - lastCheckedMs) >= balanceRefreshCooldownMs;
+}
+
+void Backend::setBalanceState(const QString &provider, const ProviderBalanceState &st)
+{
+    m_balances[provider] = st;
+    ++m_rev;
+    emit revChanged();
+}
+
+QVariantMap Backend::providerBalance(const QString &provider) const
+{
+    const auto it = m_balances.constFind(provider);
+    if (it == m_balances.constEnd()) {
+        return {
+            {"checking", false}, {"ok", false}, {"hasBalance", false},
+            {"percent", 0.0}, {"summary", QString()}, {"error", QString()}, {"checkedTime", QString()},
+        };
+    }
+    const auto &st = it.value();
+    return {
+        {"checking", st.checking},
+        {"ok", st.ok},
+        {"hasBalance", st.hasBalance},
+        {"percent", st.percent},
+        {"summary", st.summary},
+        {"error", st.error},
+        {"checkedTime", st.checkedTime},
+    };
+}
+
+void Backend::refreshBalances(bool force)
+{
+    refreshProviderBalance(QStringLiteral("gemini"), force);
+    refreshProviderBalance(QStringLiteral("elevenlabs"), force);
+    refreshProviderBalance(QStringLiteral("openrouter"), force);
+}
+
+void Backend::refreshProviderBalance(const QString &provider, bool force)
+{
+    const qint64 nowMs = QDateTime::currentMSecsSinceEpoch();
+    auto cur = m_balances.value(provider);
+    if (cur.checking) return;
+
+    auto keyFor = [&]() -> QString {
+        if (provider == "gemini") return SecretStore::instance().geminiKey();
+        if (provider == "elevenlabs") return SecretStore::instance().elevenLabsKey();
+        if (provider == "openrouter") return SecretStore::instance().openRouterKey();
+        return {};
+    };
+    const QString key = keyFor();
+    if (key.isEmpty()) {
+        if (m_balances.remove(provider) > 0) { ++m_rev; emit revChanged(); }
+        return;
+    }
+    if (!shouldRefreshBalance(cur.checkedAtMs, nowMs, force)) return;
+
+    cur.checking = true;
+    setBalanceState(provider, cur);
+
+    if (provider == "gemini") {
+        const auto config = Settings::instance().geminiConfig();
+        GeminiClient::instance().validateKey(config.endpoint, key, [this](GeminiClient::KeyCheck check, QString message) {
+            ProviderBalanceState st;
+            st.checkedAtMs = QDateTime::currentMSecsSinceEpoch();
+            st.checkedTime = QDateTime::currentDateTime().toString(QStringLiteral("HH:mm"));
+            st.ok = (check == GeminiClient::KeyCheck::Valid);
+            if (check == GeminiClient::KeyCheck::Valid) {
+                st.summary = QCoreApplication::translate("Jot", "Key is valid — Google API does not report credit balance");
+            } else if (check == GeminiClient::KeyCheck::Unreachable) {
+                st.error = QCoreApplication::translate("Jot", "Could not reach Google API");
+            } else {
+                st.error = message.isEmpty()
+                    ? QCoreApplication::translate("Jot", "Key was rejected by Google API")
+                    : message;
+            }
+            setBalanceState(QStringLiteral("gemini"), st);
+        });
+        return;
+    }
+
+    if (provider == "elevenlabs") {
+        ElevenLabsClient::instance().validateKey(key, [this](const ElevenLabsKeyValidation &info, const TranscriptionError &e) {
+            ProviderBalanceState st;
+            st.checkedAtMs = QDateTime::currentMSecsSinceEpoch();
+            st.checkedTime = QDateTime::currentDateTime().toString(QStringLiteral("HH:mm"));
+            if (info.remainingCredits && info.creditLimit && *info.creditLimit > 0) {
+                st.hasBalance = true;
+                st.percent = std::clamp(double(*info.remainingCredits) * 100.0 / double(*info.creditLimit), 0.0, 100.0);
+                const QLocale loc(localeName());
+                st.summary = QCoreApplication::translate("Jot", "%1 of %2 credits left (%3%)")
+                    .arg(loc.toString(*info.remainingCredits), loc.toString(*info.creditLimit), formatPercent(st.percent));
+            }
+            if (!e.ok()) {
+                st.ok = false;
+                st.error = (e.kind == TranscriptionErrorKind::RateLimitedDaily)
+                    ? QCoreApplication::translate("Jot", "ElevenLabs credits exhausted — add credits")
+                    : QCoreApplication::translate("Jot", "Could not check ElevenLabs: %1").arg(e.describe());
+            } else {
+                st.ok = true;
+                if (!st.hasBalance)
+                    st.summary = QCoreApplication::translate("Jot", "Key is valid (scoped key — credit balance unavailable)");
+            }
+            setBalanceState(QStringLiteral("elevenlabs"), st);
+        });
+        return;
+    }
+
+    if (provider == "openrouter") {
+        TranscriptionService::validateOpenRouterKey(key, [this](const TranscriptionService::OpenRouterBalance &info, TranscriptionError e) {
+            ProviderBalanceState st;
+            st.checkedAtMs = QDateTime::currentMSecsSinceEpoch();
+            st.checkedTime = QDateTime::currentDateTime().toString(QStringLiteral("HH:mm"));
+            if (!e.ok()) {
+                st.ok = false;
+                st.error = QCoreApplication::translate("Jot", "Could not check OpenRouter: %1").arg(e.describe());
+            } else {
+                st.ok = true;
+                if (info.remaining && info.limit && *info.limit > 0.0) {
+                    st.hasBalance = true;
+                    st.percent = std::clamp((*info.remaining) * 100.0 / (*info.limit), 0.0, 100.0);
+                    st.summary = QCoreApplication::translate("Jot", "$%1 of $%2 left (%3%)")
+                        .arg(QString::number(*info.remaining, 'f', 2), QString::number(*info.limit, 'f', 2), formatPercent(st.percent));
+                } else if (info.usage) {
+                    st.summary = QCoreApplication::translate("Jot", "Key is valid ($%1 spent, no limit set)")
+                        .arg(QString::number(*info.usage, 'f', 2));
+                } else {
+                    st.summary = QCoreApplication::translate("Jot", "Key is valid");
+                }
+            }
+            setBalanceState(QStringLiteral("openrouter"), st);
+        });
+    }
+}
+
 void Backend::validateGeminiKey(const QString &key, bool checkModel)
 {
     const QString typed = key.trimmed();
@@ -412,6 +559,13 @@ void Backend::validateGeminiKey(const QString &key, bool checkModel)
                 emit geminiKeyResult("saveFailed", SecretStore::instance().lastError());
                 return;
             }
+            ProviderBalanceState st;
+            st.checkedAtMs = QDateTime::currentMSecsSinceEpoch();
+            st.checkedTime = QDateTime::currentDateTime().toString(QStringLiteral("HH:mm"));
+            st.ok = !unreachable && modelOK;
+            if (st.ok) st.summary = QCoreApplication::translate("Jot", "Key is valid — Google API does not report credit balance");
+            else if (unreachable) st.error = QCoreApplication::translate("Jot", "Could not reach Google API");
+            setBalanceState(QStringLiteral("gemini"), st);
             if (unreachable) emit geminiKeyResult("savedOffline", {});
             else if (!modelOK) emit geminiKeyResult("noModelAccess", {});
             else emit geminiKeyResult("valid", {});
@@ -425,13 +579,18 @@ void Backend::validateGeminiKey(const QString &key, bool checkModel)
     });
 }
 
-bool Backend::removeGeminiKey() { return SecretStore::instance().setGeminiKey({}); }
+bool Backend::removeGeminiKey()
+{
+    const bool ok = SecretStore::instance().setGeminiKey({});
+    if (ok && m_balances.remove(QStringLiteral("gemini")) > 0) { ++m_rev; emit revChanged(); }
+    return ok;
+}
 
 void Backend::validateOpenRouterKey(const QString &key)
 {
     const QString typed = key.trimmed();
     const QString k = typed.isEmpty() ? SecretStore::instance().openRouterKey() : typed;
-    TranscriptionService::validateOpenRouterKey(k, [this, typed](TranscriptionError e) {
+    TranscriptionService::validateOpenRouterKey(k, [this, typed](const TranscriptionService::OpenRouterBalance &info, TranscriptionError e) {
         if (!e.ok()) {
             emit openRouterResult(false, QString("OpenRouter validation failed: %1. Saved key unchanged.").arg(e.describe()));
             return;
@@ -440,11 +599,32 @@ void Backend::validateOpenRouterKey(const QString &key)
             emit openRouterResult(false, QCoreApplication::translate("Jot", "Could not save the OpenRouter key to Keychain"));
             return;
         }
-        emit openRouterResult(true, QCoreApplication::translate("Jot", "OpenRouter key is valid"));
+        ProviderBalanceState st;
+        st.checkedAtMs = QDateTime::currentMSecsSinceEpoch();
+        st.checkedTime = QDateTime::currentDateTime().toString(QStringLiteral("HH:mm"));
+        st.ok = true;
+        if (info.remaining && info.limit && *info.limit > 0.0) {
+            st.hasBalance = true;
+            st.percent = std::clamp((*info.remaining) * 100.0 / (*info.limit), 0.0, 100.0);
+            st.summary = QCoreApplication::translate("Jot", "$%1 of $%2 left (%3%)")
+                .arg(QString::number(*info.remaining, 'f', 2), QString::number(*info.limit, 'f', 2), formatPercent(st.percent));
+        } else if (info.usage) {
+            st.summary = QCoreApplication::translate("Jot", "Key is valid ($%1 spent, no limit set)")
+                .arg(QString::number(*info.usage, 'f', 2));
+        } else {
+            st.summary = QCoreApplication::translate("Jot", "Key is valid");
+        }
+        setBalanceState(QStringLiteral("openrouter"), st);
+        emit openRouterResult(true, st.summary);
     });
 }
 
-bool Backend::removeOpenRouterKey() { return SecretStore::instance().setOpenRouterKey({}); }
+bool Backend::removeOpenRouterKey()
+{
+    const bool ok = SecretStore::instance().setOpenRouterKey({});
+    if (ok && m_balances.remove(QStringLiteral("openrouter")) > 0) { ++m_rev; emit revChanged(); }
+    return ok;
+}
 
 void Backend::validateElevenLabsKey(const QString &key)
 {
@@ -453,6 +633,19 @@ void Backend::validateElevenLabsKey(const QString &key)
     ElevenLabsClient::instance().validateKey(k, [this, typed](const ElevenLabsKeyValidation &info, const TranscriptionError &e) {
         if (!e.ok()) {
             if (e.kind == TranscriptionErrorKind::RateLimitedDaily) {
+                if (typed.isEmpty() && info.remainingCredits && info.creditLimit && *info.creditLimit > 0) {
+                    ProviderBalanceState st;
+                    st.checkedAtMs = QDateTime::currentMSecsSinceEpoch();
+                    st.checkedTime = QDateTime::currentDateTime().toString(QStringLiteral("HH:mm"));
+                    st.ok = false;
+                    st.hasBalance = true;
+                    st.percent = 0.0;
+                    const QLocale loc(localeName());
+                    st.summary = QCoreApplication::translate("Jot", "%1 of %2 credits left (%3%)")
+                        .arg(loc.toString(*info.remainingCredits), loc.toString(*info.creditLimit), QStringLiteral("0"));
+                    st.error = QCoreApplication::translate("Jot", "ElevenLabs credits exhausted — add credits");
+                    setBalanceState(QStringLiteral("elevenlabs"), st);
+                }
                 emit elevenLabsResult(false, QCoreApplication::translate("Jot", "ElevenLabs credits exhausted — add credits. Saved key unchanged."));
                 return;
             }
@@ -463,16 +656,32 @@ void Backend::validateElevenLabsKey(const QString &key)
             emit elevenLabsResult(false, QCoreApplication::translate("Jot", "Could not save the ElevenLabs key to your wallet"));
             return;
         }
+        ProviderBalanceState st;
+        st.checkedAtMs = QDateTime::currentMSecsSinceEpoch();
+        st.checkedTime = QDateTime::currentDateTime().toString(QStringLiteral("HH:mm"));
+        st.ok = true;
         if (info.remainingCredits && info.creditLimit && *info.creditLimit > 0) {
-            emit elevenLabsResult(true, QCoreApplication::translate("Jot", "ElevenLabs key is valid (%1 of %2 credits left)")
-                                            .arg(*info.remainingCredits).arg(*info.creditLimit));
+            st.hasBalance = true;
+            st.percent = std::clamp(double(*info.remainingCredits) * 100.0 / double(*info.creditLimit), 0.0, 100.0);
+            const QLocale loc(localeName());
+            st.summary = QCoreApplication::translate("Jot", "%1 of %2 credits left (%3%)")
+                .arg(loc.toString(*info.remainingCredits), loc.toString(*info.creditLimit), formatPercent(st.percent));
+            setBalanceState(QStringLiteral("elevenlabs"), st);
+            emit elevenLabsResult(true, st.summary);
             return;
         }
+        st.summary = QCoreApplication::translate("Jot", "Key is valid (scoped key — credit balance unavailable)");
+        setBalanceState(QStringLiteral("elevenlabs"), st);
         emit elevenLabsResult(true, QCoreApplication::translate("Jot", "ElevenLabs key is valid"));
     });
 }
 
-bool Backend::removeElevenLabsKey() { return SecretStore::instance().setElevenLabsKey({}); }
+bool Backend::removeElevenLabsKey()
+{
+    const bool ok = SecretStore::instance().setElevenLabsKey({});
+    if (ok && m_balances.remove(QStringLiteral("elevenlabs")) > 0) { ++m_rev; emit revChanged(); }
+    return ok;
+}
 
 // ------------------------------------------------------------------ history
 

@@ -297,7 +297,8 @@ void ElevenLabsClient::validateKey(const QString &key, ValidateCallback cb)
             if (subStatus >= 200 && subStatus < 300) {
                 if (const auto sub = parseSubscription(subReply->readAll())) {
                     if (sub->limit > 0 && sub->remaining == 0 && !sub->canExtend) {
-                        cb({}, TranscriptionError::make(TranscriptionErrorKind::RateLimitedDaily));
+                        cb(ElevenLabsKeyValidation{sub->remaining, sub->limit},
+                           TranscriptionError::make(TranscriptionErrorKind::RateLimitedDaily));
                         return;
                     }
                     cb(ElevenLabsKeyValidation{sub->remaining, sub->limit}, {});

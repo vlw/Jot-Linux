@@ -465,5 +465,20 @@
   "Automatically switched to verbatim while text cleanup is on so Gemini's built-in smart mode cannot drop phrases before cleanup.": "При включённой очистке текста автоматически используется дословное распознавание, чтобы встроенный умный режим Gemini не вырезал фразы до очистки.",
   "Removes filler words and applies self-corrections (\"at 2 — actually 3\") as it transcribes. Can occasionally drop contrasts or negations — turn off for word-for-word dictation, or enable text cleanup below for full audio-aware editing.": "Убирает слова-паразиты и самоисправления («в 2 — нет, в 3») прямо при распознавании. Иногда может съедать противопоставления и отрицания — выключите для дословной диктовки или включите очистку текста ниже для полной правки по аудио.",
   "Soften profanity": "Смягчать мат",
-  "Clearer technical tasks (strict, no inventing)": "Чёткие технические задачи (строго, без выдумок)"
+  "Clearer technical tasks (strict, no inventing)": "Чёткие технические задачи (строго, без выдумок)",
+  "Key is valid — Google API does not report credit balance": "Ключ действителен — Google API не отдаёт остаток кредитов",
+  "Could not reach Google API": "Не удалось связаться с Google API",
+  "Key was rejected by Google API": "Google API отклонил ключ",
+  "%1 of %2 credits left (%3%)": "Осталось %1 из %2 кредитов (%3%)",
+  "ElevenLabs credits exhausted — add credits": "Кредиты ElevenLabs исчерпаны — пополните баланс",
+  "Could not check ElevenLabs: %1": "Не удалось проверить ElevenLabs: %1",
+  "Key is valid (scoped key — credit balance unavailable)": "Ключ действителен (ограниченный ключ — баланс недоступен)",
+  "Could not check OpenRouter: %1": "Не удалось проверить OpenRouter: %1",
+  "$%1 of $%2 left (%3%)": "Осталось $%1 из $%2 (%3%)",
+  "Key is valid ($%1 spent, no limit set)": "Ключ действителен (потрачено $%1, лимит не задан)",
+  "Key is valid": "Ключ действителен",
+  "Cloud Billing": "Биллинг Google Cloud",
+  "Checking balance…": "Проверяю баланс…",
+  "Not checked yet": "Ещё не проверялось",
+  "Refresh": "Обновить"
 }

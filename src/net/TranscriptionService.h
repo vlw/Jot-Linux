@@ -35,7 +35,16 @@ public:
     void warmConnection();
     void warmCleanupConnection();
 
-    static void validateOpenRouterKey(const QString &key, std::function<void(TranscriptionError)> cb);
+    struct OpenRouterBalance {
+        std::optional<double> remaining;
+        std::optional<double> limit;
+        std::optional<double> usage;
+    };
+
+    static void validateOpenRouterKey(const QString &key,
+                                      std::function<void(const OpenRouterBalance &, TranscriptionError)> cb);
+    static OpenRouterBalance parseOpenRouterKeyInfo(const QByteArray &data);
+    static OpenRouterBalance parseOpenRouterCredits(const QByteArray &data);
     static bool isPermanent(const TranscriptionError &error);
 
     static constexpr int attempts = 10;
