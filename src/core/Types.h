@@ -54,6 +54,7 @@ struct DictationContext {
     QString targetAppName;    // window caption / app name
     qint64 targetPID = 0;
     QString targetWindowId;   // KWin internal id, used for "focus changed" checks
+    bool emptyAnswerIsFinal = false;
 };
 
 struct TranscriptionResult {

@@ -187,10 +187,10 @@ void RetryQueue::process(const DictationRecord &record, bool reprocess, std::fun
                 if (!ok) { live->deleteLater(); upload(); return; }
                 const QByteArray pcm = readPCMFromWav(audio);
                 for (qsizetype off = 0; off < pcm.size(); off += 3200) live->enqueue(pcm.mid(off, 3200));
-                live->finish(TimeoutPolicy::liveFinal + duration / 4, pcm.size() / 2,
-                             [=](std::optional<TranscriptionResult> r) mutable {
+                live->finish(TimeoutPolicy::liveFinal + duration / 4, pcm.size() / 2, makeToken(),
+                             [=](LiveTranscriber::FinishOutcome r) mutable {
                     live->deleteLater();
-                    if (r) onResult(*r);
+                    if (r.kind == LiveTranscriber::FinishOutcome::Kind::Completed && r.result) onResult(*r.result);
                     else upload();
                 });
             });

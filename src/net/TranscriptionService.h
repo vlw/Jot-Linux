@@ -33,16 +33,19 @@ public:
     void warmConnection();
 
     static void validateOpenRouterKey(const QString &key, std::function<void(TranscriptionError)> cb);
+    static bool isPermanent(const TranscriptionError &error);
 
     static constexpr int attempts = 10;
     static constexpr int emptyTranscriptAnswers = 2;
-    static constexpr double emptyTranscriptMinSeconds = 0.6;
+    static constexpr int timeoutAnswers = 2;
+    /// Clips up to this length accept a single empty answer without re-sending.
+    static constexpr double shortClipSeconds = 5.0;
 
 private:
     TranscriptionService() = default;
     void attempt(const QString &audioPath, double duration, const DictationContext &context,
                  const TranscriptionOptions &options, CancelToken token, int attemptNo, int emptyAnswers,
-                 ResultCallback cb);
+                 int timeoutCount, ResultCallback cb);
     void transcribeOnce(const QString &audioPath, double duration, const DictationContext &context,
                         const TranscriptionOptions &options, CancelToken token, ResultCallback cb);
     void geminiTranscribe(const QString &audioPath, double duration, const DictationContext &context,

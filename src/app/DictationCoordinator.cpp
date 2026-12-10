@@ -333,9 +333,11 @@ void DictationCoordinator::completeFinalize(const QUuid &sessionID, const AudioC
     const DictationContext context = session.context;
     const double duration = result.durationSeconds;
 
-    auto upload = [this, sessionID, token, audioPath, context, duration, startedAtMs] {
+    auto upload = [this, sessionID, token, audioPath, context, duration, startedAtMs](bool emptyIsFinal) {
         if (token->cancelled) return;
-        TranscriptionService::instance().transcribe(audioPath, duration, context, token,
+        DictationContext uploadCtx = context;
+        if (emptyIsFinal) uploadCtx.emptyAnswerIsFinal = true;
+        TranscriptionService::instance().transcribe(audioPath, duration, uploadCtx, token,
             [this, sessionID, token, startedAtMs](const TranscriptionResult &r, const TranscriptionError &e) {
                 if (token->cancelled) return;
                 if (e.ok()) completeTranscription(sessionID, r, startedAtMs);
@@ -345,19 +347,28 @@ void DictationCoordinator::completeFinalize(const QUuid &sessionID, const AudioC
 
     if (m_liveActiveForSession && m_live) {
         QPointer<LiveTranscriber> live = m_live;
-        live->finish(TimeoutPolicy::liveFinal, result.framesWritten,
-                     [this, sessionID, token, upload, startedAtMs](std::optional<TranscriptionResult> liveResult) {
+        live->finish(TimeoutPolicy::liveFinal, result.framesWritten, token,
+                     [this, sessionID, token, upload, duration, startedAtMs](LiveTranscriber::FinishOutcome liveOut) {
             if (token->cancelled) return;
-            if (liveResult) {
-                completeTranscription(sessionID, *liveResult, startedAtMs);
+            if (liveOut.kind == LiveTranscriber::FinishOutcome::Kind::Completed && liveOut.result) {
+                completeTranscription(sessionID, *liveOut.result, startedAtMs);
+                return;
+            }
+            if (liveOut.kind == LiveTranscriber::FinishOutcome::Kind::NoSpeech) {
+                if (duration <= TranscriptionService::shortClipSeconds) {
+                    failTranscription(sessionID, TranscriptionError::make(TranscriptionErrorKind::EmptyTranscript));
+                    return;
+                }
+                qCInfo(lcSession) << "live heard no words on" << duration << "s clip — confirming via upload once";
+                upload(true);
                 return;
             }
             qCInfo(lcSession) << "live result unusable — uploading the recording instead";
-            upload();
+            upload(false);
         });
         return;
     }
-    upload();
+    upload(false);
 }
 
 double DictationCoordinator::transcriptionBudget(double audioSeconds)

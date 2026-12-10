@@ -29,16 +29,30 @@ void TranscriptionService::warmConnection()
     GeminiClient::instance().warmConnection(config.transcribeModel, config.endpoint);
 }
 
+bool TranscriptionService::isPermanent(const TranscriptionError &error)
+{
+    switch (error.kind) {
+    case TranscriptionErrorKind::Auth:
+    case TranscriptionErrorKind::RateLimitedDaily:
+    case TranscriptionErrorKind::BadRequest:
+    case TranscriptionErrorKind::ModelUnavailable:
+    case TranscriptionErrorKind::SafetyBlocked:
+        return true;
+    default:
+        return false;
+    }
+}
+
 void TranscriptionService::transcribe(const QString &audioPath, double durationSeconds, const DictationContext &context,
                                       CancelToken token, ResultCallback cb)
 {
     const TranscriptionOptions options = context.options.value_or(Settings::instance().transcriptionOptions());
-    attempt(audioPath, durationSeconds, context, options, token, 1, 0, cb);
+    attempt(audioPath, durationSeconds, context, options, token, 1, 0, 0, cb);
 }
 
 void TranscriptionService::attempt(const QString &audioPath, double duration, const DictationContext &context,
                                    const TranscriptionOptions &options, CancelToken token, int attemptNo,
-                                   int emptyAnswers, ResultCallback cb)
+                                   int emptyAnswers, int timeoutCount, ResultCallback cb)
 {
     transcribeOnce(audioPath, duration, context, options, token,
                    [=, this](const TranscriptionResult &result, const TranscriptionError &error) {
@@ -47,16 +61,24 @@ void TranscriptionService::attempt(const QString &audioPath, double duration, co
             cb({}, TranscriptionError::make(TranscriptionErrorKind::Cancelled));
             return;
         }
-        if (attemptNo >= attempts) { cb({}, error); return; }
+        if (attemptNo >= attempts || isPermanent(error)) { cb({}, error); return; }
         int empties = emptyAnswers;
         if (error.kind == TranscriptionErrorKind::EmptyTranscript) {
             ++empties;
-            if (empties >= emptyTranscriptAnswers || duration < emptyTranscriptMinSeconds) { cb({}, error); return; }
+            if (empties >= emptyTranscriptAnswers || context.emptyAnswerIsFinal || duration <= shortClipSeconds) {
+                cb({}, error);
+                return;
+            }
+        }
+        int timeouts = timeoutCount;
+        if (error.kind == TranscriptionErrorKind::Timeout) {
+            ++timeouts;
+            if (timeouts >= timeoutAnswers) { cb({}, error); return; }
         }
         qCInfo(lcTranscription) << "transcribe attempt" << attemptNo << "failed (" << error.describe() << ") — retrying in 1s";
         QTimer::singleShot(1000, this, [=, this] {
             if (token && token->cancelled) { cb({}, TranscriptionError::make(TranscriptionErrorKind::Cancelled)); return; }
-            attempt(audioPath, duration, context, options, token, attemptNo + 1, empties, cb);
+            attempt(audioPath, duration, context, options, token, attemptNo + 1, empties, timeouts, cb);
         });
     });
 }

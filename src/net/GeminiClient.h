@@ -39,6 +39,7 @@ public:
     static QString errorMessage(const QByteArray &data);
     static QStringList errorReasons(const QByteArray &data);
     static QJsonObject errorObject(const QByteArray &data);
+    static TranscriptionError extractInteractionText(const QByteArray &data, QString *out);
 
 private:
     GeminiClient() = default;

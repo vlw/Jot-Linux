@@ -225,14 +225,50 @@ void LiveSession::begin(std::function<void(bool, QString)> cb, double setupTimeo
     m_socket.open(req);
 }
 
+std::optional<LiveEvent> LiveSession::decodeFrame(const QByteArray &data)
+{
+    const QJsonDocument doc = QJsonDocument::fromJson(data);
+    if (!doc.isObject()) return std::nullopt;
+    const QJsonObject root = doc.object();
+
+    if (root.contains("setupComplete") || root.contains("setup_complete"))
+        return LiveEvent{LiveEvent::Kind::SetupComplete, {}};
+    if (root.contains("error")) {
+        const QString why = root.value("error").toObject().value("message").toString("unknown live error");
+        return LiveEvent{LiveEvent::Kind::Failed, why};
+    }
+    QJsonObject content = root.value("serverContent").toObject();
+    if (content.isEmpty()) content = root.value("server_content").toObject();
+    if (!content.isEmpty()) {
+        if (content.contains("goAway") || content.contains("go_away"))
+            return LiveEvent{LiveEvent::Kind::GoAway, {}};
+        auto textOf = [&](const char *camel, const char *snake) -> QString {
+            QJsonObject node = content.value(camel).toObject();
+            if (node.isEmpty()) node = content.value(snake).toObject();
+            return node.value("text").toString();
+        };
+        const QString interim = textOf("interimInputTranscription", "interim_input_transcription");
+        if (!interim.isEmpty()) return LiveEvent{LiveEvent::Kind::Partial, interim};
+        const QString finalText = textOf("inputTranscription", "input_transcription");
+        if (!finalText.isEmpty()) return LiveEvent{LiveEvent::Kind::Final, finalText};
+    }
+    QJsonObject activity = root.value("voiceActivity").toObject();
+    if (activity.isEmpty()) activity = root.value("voice_activity").toObject();
+    if (activity.value("type").toString() == "ACTIVITY_END")
+        return LiveEvent{LiveEvent::Kind::ActivityEnded, {}};
+    if (root.contains("goAway") || root.contains("go_away"))
+        return LiveEvent{LiveEvent::Kind::GoAway, {}};
+    return std::nullopt;
+}
+
 void LiveSession::onText(const QString &message)
 {
     if (m_closed) return;
-    const QJsonDocument doc = QJsonDocument::fromJson(message.toUtf8());
-    if (!doc.isObject()) return;
-    const QJsonObject root = doc.object();
+    const auto ev = decodeFrame(message.toUtf8());
+    if (!ev) return;
 
-    if (root.contains("setupComplete") || root.contains("setup_complete")) {
+    switch (ev->kind) {
+    case LiveEvent::Kind::SetupComplete:
         if (m_didSetup) return;
         m_didSetup = true;
         m_setupTimer.stop();
@@ -244,40 +280,39 @@ void LiveSession::onText(const QString &message)
         }
         pump();
         return;
-    }
-    if (root.contains("error")) {
-        const QString why = root.value("error").toObject().value("message").toString("unknown live error");
+    case LiveEvent::Kind::Failed:
         if (!m_didSetup && m_beginCb) {
             m_setupTimer.stop();
             auto cb = std::exchange(m_beginCb, nullptr);
-            cb(false, QString("refused: ") + why);
+            cb(false, QString("refused: ") + ev->text);
             return;
         }
-        recordFailure(why);
+        recordFailure(ev->text);
         if (m_finishCb) completeFinish();
         return;
-    }
-    QJsonObject content = root.value("serverContent").toObject();
-    if (content.isEmpty()) content = root.value("server_content").toObject();
-    if (content.contains("goAway") || content.contains("go_away") || root.contains("goAway") || root.contains("go_away")) {
+    case LiveEvent::Kind::GoAway:
         recordFailure(QString("server sent goAway"));
         if (m_finishCb) completeFinish();
         return;
-    }
-    auto textOf = [&](const char *camel, const char *snake) -> QString {
-        QJsonObject node = content.value(camel).toObject();
-        if (node.isEmpty()) node = content.value(snake).toObject();
-        return node.value("text").toString();
-    };
-    const QString interim = textOf("interimInputTranscription", "interim_input_transcription");
-    if (!interim.isEmpty()) {
-        emit partial(interim);
+    case LiveEvent::Kind::Partial:
+        emit partial(ev->text);
         return;
-    }
-    const QString final = textOf("inputTranscription", "input_transcription");
-    if (!final.isEmpty()) {
-        m_finals << final;
+    case LiveEvent::Kind::Final:
+        m_finals << ev->text;
+        return;
+    case LiveEvent::Kind::ActivityEnded:
+        // Server can end a long turn (~4 min) on its own; without our activityEnd,
+        // the remaining audio was ignored — close immediately and fall back to upload.
+        if (!m_endRequested) {
+            qCWarning(lcTranscription) << "live: server ended the turn before the dictation ended";
+            recordFailure(QString("server ended the turn early — text is truncated"));
+            if (m_finishCb) completeFinish();
+            else close();
+            return;
+        }
+        m_serverEndedActivity = true;
         if (m_finishCb && m_activityEndFlushed) completeFinish();
+        return;
     }
 }
 
@@ -300,15 +335,14 @@ void LiveSession::pump()
     }
 }
 
-void LiveSession::finish(double deadline, std::function<void(std::optional<QString>, QString)> cb)
+void LiveSession::finish(double deadline, std::function<void(LiveOutcome)> cb)
 {
-    if (!m_didSetup) { close(); cb(std::nullopt, setupIncompleteReason); return; }
-    if (!m_failure.isEmpty()) { close(); cb(std::nullopt, m_failure); return; }
+    if (!m_didSetup) { close(); cb(LiveOutcome::unusable(setupIncompleteReason)); return; }
+    if (!m_failure.isEmpty()) { close(); cb(LiveOutcome::unusable(m_failure)); return; }
     m_finishCb = std::move(cb);
     m_endRequested = true;
     pump();
-    if (!m_failure.isEmpty()) { completeFinish(); return; }
-    if (!m_finals.isEmpty()) { completeFinish(); return; }
+    if (!m_failure.isEmpty() || m_serverEndedActivity) { completeFinish(); return; }
     m_finalTimer.start(int(deadline * 1000));
 }
 
@@ -319,16 +353,23 @@ void LiveSession::completeFinish()
     if (!cb) return;
     const bool wasClosed = m_closed;
     close();
-    if (wasClosed) { cb(std::nullopt, cancelledReason); return; }
-    if (!m_failure.isEmpty()) { cb(std::nullopt, m_failure); return; }
-    if (m_finals.isEmpty()) { cb(std::nullopt, QString("no final transcript before deadline")); return; }
+    if (wasClosed) { cb(LiveOutcome::unusable(cancelledReason)); return; }
+    if (!m_failure.isEmpty()) { cb(LiveOutcome::unusable(m_failure)); return; }
     if (m_ring.didDrop()) {
-        cb(std::nullopt, QString("dropped %1 chunks — stream is truncated").arg(m_ring.droppedChunks()));
+        cb(LiveOutcome::unusable(QString("dropped %1 chunks — stream is truncated").arg(m_ring.droppedChunks())));
         return;
     }
+    // Wait for ACTIVITY_END, never just a mid-stream final: a long turn emits finals mid-stream.
+    if (!m_serverEndedActivity) {
+        cb(LiveOutcome::unusable(m_finals.isEmpty()
+                                     ? QString("no final transcript before deadline")
+                                     : QString("end of turn not confirmed before deadline — text may be truncated")));
+        return;
+    }
+    if (m_finals.isEmpty()) { cb(LiveOutcome::noSpeech()); return; }
     const QString joined = m_finals.join(' ').trimmed();
-    if (joined.isEmpty()) { cb(std::nullopt, QString("final transcript was empty")); return; }
-    cb(joined, {});
+    if (joined.isEmpty()) { cb(LiveOutcome::unusable(QString("final transcript was empty"))); return; }
+    cb(LiveOutcome::completed(joined));
 }
 
 void LiveSession::recordFailure(const QString &why)
@@ -346,7 +387,7 @@ void LiveSession::abort()
     }
     if (hadFinish) {
         auto cb = std::exchange(m_finishCb, nullptr);
-        cb(std::nullopt, cancelledReason);
+        cb(LiveOutcome::unusable(cancelledReason));
     }
 }
 
@@ -402,16 +443,17 @@ void LiveTranscriber::begin(std::function<void(bool)> cb)
     });
 }
 
-void LiveTranscriber::finish(double deadline, qint64 framesWritten, std::function<void(std::optional<TranscriptionResult>)> cb)
+void LiveTranscriber::finish(double deadline, qint64 framesWritten, CancelToken token,
+                             std::function<void(FinishOutcome)> cb)
 {
     QPointer<LiveTranscriber> self(this);
-    m_session->finish(deadline, [self, framesWritten, cb](std::optional<QString> text, const QString &why) {
-        if (!self) { cb(std::nullopt); return; }
-        if (!text) {
-            qCInfo(lcTranscription) << "live session unusable, falling back to upload:" << why;
-            if (why != LiveSession::setupIncompleteReason && why != LiveSession::cancelledReason)
-                self->m_stats.recordFallback(LiveStats::classify(why));
-            cb(std::nullopt);
+    m_session->finish(deadline, [self, framesWritten, token, cb](LiveOutcome outcome) {
+        if (!self) { cb({FinishOutcome::Kind::Fallback, std::nullopt}); return; }
+        if (outcome.kind == LiveOutcome::Kind::Unusable) {
+            qCInfo(lcTranscription) << "live session unusable, falling back to upload:" << outcome.reason;
+            if (outcome.reason != LiveSession::setupIncompleteReason && outcome.reason != LiveSession::cancelledReason)
+                self->m_stats.recordFallback(LiveStats::classify(outcome.reason));
+            cb({FinishOutcome::Kind::Fallback, std::nullopt});
             return;
         }
         // The reconciliation: the only check that sees missing audio.
@@ -420,15 +462,19 @@ void LiveTranscriber::finish(double deadline, qint64 framesWritten, std::functio
         if (accepted != expected) {
             qCInfo(lcTranscription) << "live byte mismatch: socket took" << accepted << "of" << expected << "— uploading instead";
             self->m_stats.recordFallback(LiveStats::Fallback::Truncated);
-            cb(std::nullopt);
+            cb({FinishOutcome::Kind::Fallback, std::nullopt});
             return;
         }
         self->m_stats.recordSuccess();
+        if (outcome.kind == LiveOutcome::Kind::NoSpeech) {
+            cb({FinishOutcome::Kind::NoSpeech, std::nullopt});
+            return;
+        }
         const auto options = *self->m_context.options;
         TranscriptionService::instance().finishTranscript(
-            *text, self->m_context, "gemini-3.5-transcribe-live/" + modeKey(options.formatting.mode()),
-            options.formatting, options.geminiConfig, makeToken(),
-            [cb](TranscriptionResult r) { cb(r); });
+            outcome.text, self->m_context, "gemini-3.5-transcribe-live/" + modeKey(options.formatting.mode()),
+            options.formatting, options.geminiConfig, token ? token : makeToken(),
+            [cb](TranscriptionResult r) { cb({FinishOutcome::Kind::Completed, std::move(r)}); });
     });
 }
 

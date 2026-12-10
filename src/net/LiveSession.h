@@ -3,6 +3,7 @@
 #pragma once
 
 #include "../core/Types.h"
+#include "Cancel.h"
 #include <QByteArray>
 #include <QMutex>
 #include <QObject>
@@ -18,6 +19,23 @@ struct LiveSetup {
     QString model = QStringLiteral("gemini-3.5-transcribe-live");
     bool smart = true;
     QStringList customVocabulary;
+};
+
+struct LiveEvent {
+    enum class Kind { SetupComplete, Partial, Final, ActivityEnded, GoAway, Failed };
+    Kind kind;
+    QString text;
+    bool operator==(const LiveEvent &) const = default;
+};
+
+struct LiveOutcome {
+    enum class Kind { Completed, NoSpeech, Unusable };
+    Kind kind = Kind::Unusable;
+    QString text;
+    QString reason;
+    static LiveOutcome completed(QString t) { return {Kind::Completed, std::move(t), {}}; }
+    static LiveOutcome noSpeech() { return {Kind::NoSpeech, {}, {}}; }
+    static LiveOutcome unusable(QString why) { return {Kind::Unusable, {}, std::move(why)}; }
 };
 
 /// Bounded audio queue between the capture thread and the socket. Overflow drops
@@ -71,13 +89,14 @@ public:
     /// Opens the socket, sends setup, waits (bounded) for setupComplete.
     void begin(std::function<void(bool ok, QString why)> cb, double setupTimeout = 5.0);
 
-    /// Ends activity and waits for the final transcript.
-    void finish(double deadline, std::function<void(std::optional<QString> text, QString why)> cb);
+    /// Ends activity and waits for ACTIVITY_END confirming the final transcript.
+    void finish(double deadline, std::function<void(LiveOutcome)> cb);
     void abort();
 
     qint64 acceptedBytes() const { return m_ring.acceptedBytes(); }
     bool didSetup() const { return m_didSetup; }
 
+    static std::optional<LiveEvent> decodeFrame(const QByteArray &data);
     static inline const QString setupIncompleteReason = QStringLiteral("setup never completed");
     static inline const QString cancelledReason = QStringLiteral("cancelled");
     static QString endpoint();
@@ -101,7 +120,7 @@ private:
     QWebSocket m_socket;
     QTimer m_setupTimer;
     std::function<void(bool, QString)> m_beginCb;
-    std::function<void(std::optional<QString>, QString)> m_finishCb;
+    std::function<void(LiveOutcome)> m_finishCb;
     QTimer m_finalTimer;
     QStringList m_finals;
     QString m_failure;
@@ -109,6 +128,7 @@ private:
     bool m_streaming = false;
     bool m_endRequested = false;
     bool m_activityEndFlushed = false;
+    bool m_serverEndedActivity = false;
     bool m_closed = false;
 };
 
@@ -116,12 +136,18 @@ private:
 class LiveTranscriber : public QObject {
     Q_OBJECT
 public:
+    struct FinishOutcome {
+        enum class Kind { Completed, NoSpeech, Fallback };
+        Kind kind = Kind::Fallback;
+        std::optional<TranscriptionResult> result;
+    };
+
     /// Nil when live is not applicable for these options (provider, legacy, back-off, no key).
     static LiveTranscriber *create(const DictationContext &context, double ringSeconds = 8.0, QObject *parent = nullptr);
 
     void enqueue(const QByteArray &pcm) { m_session->enqueue(pcm); }
     void begin(std::function<void(bool)> cb);
-    void finish(double deadline, qint64 framesWritten, std::function<void(std::optional<TranscriptionResult>)> cb);
+    void finish(double deadline, qint64 framesWritten, CancelToken token, std::function<void(FinishOutcome)> cb);
     void abort() { m_session->abort(); }
     LiveSession *session() const { return m_session; }
 

@@ -15,6 +15,7 @@ list(PREPEND CMAKE_PREFIX_PATH "${JOT_THIRD_PARTY_PREFIX}")
 
 find_package(Qt6 6.12 REQUIRED COMPONENTS LinguistTools
     Core Gui Widgets Qml Quick QuickControls2 Multimedia Network WebSockets DBus Sql Svg)
+find_package(Qt6 6.12 QUIET COMPONENTS Test)
 find_package(LayerShellQt REQUIRED)
 find_package(PkgConfig REQUIRED)
 pkg_check_modules(WAYLAND REQUIRED IMPORTED_TARGET wayland-client)
@@ -41,8 +42,7 @@ endforeach()
 file(GLOB ICON_FILES CONFIGURE_DEPENDS RELATIVE "${CMAKE_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/resources/icons/breeze/*.svg")
 file(GLOB QML_FILES CONFIGURE_DEPENDS RELATIVE "${CMAKE_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/resources/qml/*.qml")
 
-qt_add_executable(jot-linux
-    src/main.cpp
+set(JOT_CORE_SOURCES
     src/core/Types.h
     src/core/DictationState.cpp
     src/core/HotkeyProcessor.cpp
@@ -56,6 +56,16 @@ qt_add_executable(jot-linux
     src/net/GeminiClient.cpp
     src/net/TranscriptionService.cpp
     src/net/LiveSession.cpp
+)
+
+add_library(jot-core STATIC ${JOT_CORE_SOURCES})
+target_include_directories(jot-core PUBLIC src)
+target_link_libraries(jot-core PUBLIC
+    Qt6::Core Qt6::Network Qt6::WebSockets Qt6::DBus Qt6::Sql
+    PkgConfig::FLAC)
+
+qt_add_executable(jot-linux
+    src/main.cpp
     src/audio/AudioCapture.cpp
     src/platform/HotkeyEngine.cpp
     src/platform/WaylandIntegration.cpp
@@ -96,10 +106,18 @@ target_compile_definitions(jot-linux PRIVATE
     JOT_VERSION="${PROJECT_VERSION}"
     JOT_PLUGIN_DIR="${CMAKE_BINARY_DIR}/plugins")
 target_link_libraries(jot-linux PRIVATE
+    jot-core
     Qt6::Core Qt6::Gui Qt6::Widgets Qt6::Qml Qt6::Quick Qt6::QuickControls2 Qt6::Multimedia
     Qt6::Network Qt6::WebSockets Qt6::DBus Qt6::Sql Qt6::Svg
     LayerShellQt::Interface
     PkgConfig::WAYLAND PkgConfig::EVDEV PkgConfig::FLAC)
+
+if(Qt6Test_FOUND)
+    enable_testing()
+    qt_add_executable(jot-tests tests/CoreTests.cpp)
+    target_link_libraries(jot-tests PRIVATE jot-core Qt6::Test)
+    add_test(NAME jot-tests COMMAND jot-tests)
+endif()
 
 set_target_properties(jot-linux PROPERTIES
     BUILD_RPATH "\$ORIGIN/lib;${JOT_THIRD_PARTY_PREFIX}/lib/x86_64-linux-gnu;${Qt6_DIR}/../../")

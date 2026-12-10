@@ -94,7 +94,7 @@ void GeminiClient::post(const QString &path, const QByteArray &body, const QStri
     connect(timer, &QTimer::timeout, reply, [reply, timedOut] { *timedOut = true; reply->abort(); });
     timer->start(int(deadline * 1000));
 
-    connect(reply, &QNetworkReply::finished, this, [=] {
+    connect(reply, &QNetworkReply::finished, this, [=, this] {
         reply->deleteLater();
         const QByteArray data = reply->readAll();
         const QVariant statusAttr = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute);
@@ -174,7 +174,7 @@ static TranscriptionError extractText(const QByteArray &data, QString *out)
     return {};
 }
 
-static TranscriptionError extractInteractionText(const QByteArray &data, QString *out)
+TranscriptionError GeminiClient::extractInteractionText(const QByteArray &data, QString *out)
 {
     const QJsonDocument doc = QJsonDocument::fromJson(data);
     if (!doc.isObject()) return TranscriptionError::make(TranscriptionErrorKind::Network, "unparseable_response");
@@ -190,14 +190,17 @@ static TranscriptionError extractInteractionText(const QByteArray &data, QString
         }
         return TranscriptionError::make(TranscriptionErrorKind::Network, "interaction_status_" + status);
     }
-    if (!json.value("steps").isArray()) return TranscriptionError::make(TranscriptionErrorKind::Network, "no_steps");
+    // A completed interaction with no output omits "steps" (output tokens 0):
+    // that is an empty transcript, not a network failure.
     QString text;
-    for (const auto &s : json.value("steps").toArray()) {
-        const QJsonObject step = s.toObject();
-        if (step.value("type").toString() != "model_output") continue;
-        for (const auto &c : step.value("content").toArray()) {
-            const QJsonObject part = c.toObject();
-            if (part.value("type").toString() == "text") text += part.value("text").toString();
+    if (json.value("steps").isArray()) {
+        for (const auto &s : json.value("steps").toArray()) {
+            const QJsonObject step = s.toObject();
+            if (step.value("type").toString() != "model_output") continue;
+            for (const auto &c : step.value("content").toArray()) {
+                const QJsonObject part = c.toObject();
+                if (part.value("type").toString() == "text") text += part.value("text").toString();
+            }
         }
     }
     *out = text;
@@ -291,7 +294,7 @@ void GeminiClient::resolveAvailableModel(const QStringList &candidates, const QS
     QNetworkRequest req = authedRequest(QUrl(endpoint + "/v1beta/models/" + model), key);
     req.setTransferTimeout(8000);
     QNetworkReply *reply = m_nam.get(req);
-    connect(reply, &QNetworkReply::finished, this, [=] {
+    connect(reply, &QNetworkReply::finished, this, [=, this] {
         reply->deleteLater();
         if (reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt() == 200) { cb(model); return; }
         resolveAvailableModel(candidates.mid(1), endpoint, key, cb);
