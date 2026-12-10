@@ -47,29 +47,32 @@ bool Inserter::copyOnly(const QString &text)
 void Inserter::insert(const QString &text, const DictationContext &context, std::function<void(InsertionOutcome)> cb)
 {
     copyOnly(text);
-    auto &active = ActiveWindow::instance();
-    if (active.isTracking() && !context.targetWindowId.isEmpty() && active.windowId() != context.targetWindowId) {
-        qCInfo(lcInsertion) << "focus changed (" << context.targetAppName << "→" << active.appName() << ") — no blind paste";
-        cb(InsertionOutcome::FrontmostChanged);
-        return;
-    }
     if (!canPaste()) {
         cb(InsertionOutcome::FellBackToClipboard);
         return;
     }
     QString mode = Settings::instance().pasteShortcut();
     if (mode == "none") { cb(InsertionOutcome::FellBackToClipboard); return; }
-    if (mode == "auto") mode = PromptV1::isTerminal(context.targetAppClass) ? "ctrlshiftv" : "ctrlv";
+
+    // Target whichever window has focus right now (also when the user switched
+    // fields while dictating); re-check after the 40 ms clipboard settle so a
+    // mid-paste focus jump still never blind-pastes.
+    auto &active = ActiveWindow::instance();
+    const QString targetClass = active.isTracking() && !active.resourceClass().isEmpty()
+        ? active.resourceClass() : context.targetAppClass;
+    const QString expectedWindow = active.isTracking() ? active.windowId() : QString();
+
+    if (mode == "auto") mode = PromptV1::isTerminal(targetClass) ? "ctrlshiftv" : "ctrlv";
     QList<int> chord;
     if (mode == "ctrlshiftv") chord = {KEY_LEFTCTRL, KEY_LEFTSHIFT, KEY_V};
     else if (mode == "shiftinsert") chord = {KEY_LEFTSHIFT, KEY_INSERT};
     else chord = {KEY_LEFTCTRL, KEY_V};
 
-    const QString expectedWindow = context.targetWindowId;
     // Let the compositor register the new selection before the target asks for it.
     QTimer::singleShot(40, this, [chord, expectedWindow, cb] {
         auto &active = ActiveWindow::instance();
         if (active.isTracking() && !expectedWindow.isEmpty() && active.windowId() != expectedWindow) {
+            qCInfo(lcInsertion) << "focus changed during paste settle — leaving on clipboard";
             cb(InsertionOutcome::FrontmostChanged);
             return;
         }

@@ -449,5 +449,6 @@
   "Mouse Side": "Боковая кнопка мыши",
   "Mouse Extra": "Доп. кнопка мыши",
   "Mouse Forward": "Мышь «Вперёд»",
-  "Mouse Back": "Мышь «Назад»"
+  "Mouse Back": "Мышь «Назад»",
+  "Every finished transcript is copied to the clipboard first, then pasted into whichever window has focus when it's ready. Terminals get Ctrl+Shift+V.": "Готовый текст сначала копируется в буфер обмена, а затем вставляется в окно, которое в фокусе в момент готовности. В терминалах используется Ctrl+Shift+V."
 }

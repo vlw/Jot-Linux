@@ -571,8 +571,8 @@ they're spelled right in every dictation.</source>
         <translation>Вставка текста</translation>
     </message>
     <message>
-        <source>Every finished transcript is copied to the clipboard first, then pasted into the window you were dictating into. Terminals get Ctrl+Shift+V. Jot never pastes into a window that took focus while you spoke.</source>
-        <translation>Готовый текст сначала копируется в буфер обмена, затем вставляется в окно, куда вы диктовали. В терминалах — Ctrl+Shift+V. Jot никогда не вставляет в окно, которое получило фокус, пока вы говорили.</translation>
+        <source>Every finished transcript is copied to the clipboard first, then pasted into whichever window has focus when it's ready. Terminals get Ctrl+Shift+V.</source>
+        <translation>Готовый текст сначала копируется в буфер обмена, а затем вставляется в окно, которое в фокусе в момент готовности. В терминалах используется Ctrl+Shift+V.</translation>
     </message>
     <message>
         <source>KWin hasn't granted Jot its paste keystroke yet, so transcripts land on the clipboard only. Run scripts/install.sh once and restart Jot.</source>

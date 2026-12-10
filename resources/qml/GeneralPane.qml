@@ -311,7 +311,7 @@ PaneScroll {
         theme: pane.theme
         header: qsTr("Inserting text")
         footer: (pane.r, jot.pasteAvailable())
-            ? qsTr("Every finished transcript is copied to the clipboard first, then pasted into the window you were dictating into. Terminals get Ctrl+Shift+V. Jot never pastes into a window that took focus while you spoke.")
+            ? qsTr("Every finished transcript is copied to the clipboard first, then pasted into whichever window has focus when it's ready. Terminals get Ctrl+Shift+V.")
             : qsTr("KWin hasn't granted Jot its paste keystroke yet, so transcripts land on the clipboard only. Run scripts/install.sh once and restart Jot.")
         JRow {
             theme: pane.theme

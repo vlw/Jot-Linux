@@ -5,6 +5,7 @@
 #include "../core/Settings.h"
 #include "../net/LiveSession.h"
 #include "../net/TranscriptionService.h"
+#include "../platform/ActiveWindow.h"
 #include "../platform/Inserter.h"
 #include "../platform/MediaPause.h"
 
@@ -450,7 +451,15 @@ void DictationCoordinator::completeTranscription(const QUuid &sessionID, const T
         case InsertionOutcome::FellBackToClipboard: status = SessionMeta::Status::CopiedToClipboard; event = EK::InsertionFellBackToClipboard; break;
         case InsertionOutcome::BlockedSecureField: status = SessionMeta::Status::HeldSecure; event = EK::InsertionBlockedSecure; break;
         }
-        updateMeta([&](SessionMeta &m) { m.status = status; m.pipelineSeconds = pipeline; });
+        updateMeta([&](SessionMeta &m) {
+            m.status = status;
+            m.pipelineSeconds = pipeline;
+            auto &active = ActiveWindow::instance();
+            if (insertion == InsertionOutcome::Inserted && active.isTracking() && !active.appName().isEmpty()) {
+                m.targetAppName = active.appName();
+                m.targetAppBundleID = active.resourceClass();
+            }
+        });
         m_lastResult = outcome.cleanedTranscript;
         apply(DictationEvent::of(event));
         setSession(std::nullopt);
