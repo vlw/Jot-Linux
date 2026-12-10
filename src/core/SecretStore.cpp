@@ -259,6 +259,14 @@ bool SecretStore::setElevenLabsKey(const QString &key)
     return ok;
 }
 
+QString SecretStore::maskKey(const QString &key)
+{
+    const QString raw = key.trimmed();
+    if (raw.isEmpty()) return {};
+    if (raw.size() <= 8) return QString(raw.size(), QChar(0x2022));
+    return raw.left(4) + QStringLiteral("•••") + raw.right(4);
+}
+
 } // namespace jot
 
 #include "SecretStore.moc"

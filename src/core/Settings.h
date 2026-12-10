@@ -88,9 +88,11 @@ public:
     int recordGateTrip(const QDateTime &now = QDateTime::currentDateTimeUtc());
 
     // Linux-specific
-    /// evdev key code of the dictation key (default KEY_RIGHTCTRL = 97).
+    /// evdev key code of the dictation key (default KEY_RIGHTCTRL = 97) and optional second key (0 = off).
     int hotkeyCode() const { return value("hotkeyCode", 97).toInt(); }
     void setHotkeyCode(int code) { set("hotkeyCode", code); }
+    int secondaryHotkeyCode() const { return value("secondaryHotkeyCode", 0).toInt(); }
+    void setSecondaryHotkeyCode(int code) { set("secondaryHotkeyCode", code); }
     /// "auto" | "evdev" | "portal"
     QString hotkeyBackend() const { return value("hotkeyBackend", "auto").toString(); }
     void setHotkeyBackend(const QString &v) { set("hotkeyBackend", v); }

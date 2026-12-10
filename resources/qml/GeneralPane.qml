@@ -4,16 +4,26 @@ import QtQuick.Layouts
 
 PaneScroll {
     id: pane
-    property bool capturing: false
+    property string capturingTarget: ""
     property bool testing: false
-    Component.onDestruction: if (testing) jot.stopMicTest()
+    Component.onDestruction: {
+        if (capturingTarget !== "") jot.cancelHotkeyCapture()
+        if (testing) jot.stopMicTest()
+    }
     property int r: jot.rev
 
     Connections {
         target: jot
         function onHotkeyCaptured(code, name) {
-            pane.capturing = false
-            if (code >= 0) jot.setSetting("hotkeyCode", code)
+            var target = pane.capturingTarget
+            pane.capturingTarget = ""
+            if (code < 0 || target === "") return
+            if (target === "secondary") {
+                jot.setSetting("secondaryHotkeyCode", code === jot.setting("hotkeyCode") ? 0 : code)
+            } else {
+                jot.setSetting("hotkeyCode", code)
+                if (code === jot.setting("secondaryHotkeyCode")) jot.setSetting("secondaryHotkeyCode", 0)
+            }
         }
     }
 
@@ -41,16 +51,45 @@ PaneScroll {
         JRow {
             theme: pane.theme
             label: qsTr("Dictation key")
-            Keycap { text: (pane.r, pane.capturing ? qsTr("Press a key…") : jot.hotkeyName()); theme: pane.theme }
+            Keycap { text: (pane.r, pane.capturingTarget === "primary" ? qsTr("Press a key…") : jot.hotkeyName()); theme: pane.theme }
             JButton {
                 theme: pane.theme
                 small: true
-                text: pane.capturing ? qsTr("Cancel") : qsTr("Change…")
+                text: pane.capturingTarget === "primary" ? qsTr("Cancel") : qsTr("Change…")
                 enabled: (pane.r, jot.hotkeyBackend() === "evdev")
                 onClicked: {
-                    if (pane.capturing) { jot.cancelHotkeyCapture(); pane.capturing = false }
-                    else { pane.capturing = true; jot.captureHotkey() }
+                    if (pane.capturingTarget === "primary") { jot.cancelHotkeyCapture(); pane.capturingTarget = "" }
+                    else { pane.capturingTarget = "primary"; jot.captureHotkey() }
                 }
+            }
+        }
+        JRow {
+            theme: pane.theme
+            label: qsTr("Second dictation key")
+            Keycap {
+                text: (pane.r, pane.capturingTarget === "secondary"
+                    ? qsTr("Press a key…")
+                    : (jot.secondaryHotkeyName() !== "" ? jot.secondaryHotkeyName() : qsTr("None")))
+                theme: pane.theme
+            }
+            JButton {
+                theme: pane.theme
+                small: true
+                text: pane.capturingTarget === "secondary"
+                    ? qsTr("Cancel")
+                    : ((pane.r, jot.secondaryHotkeyName() !== "") ? qsTr("Change…") : qsTr("Set…"))
+                enabled: (pane.r, jot.hotkeyBackend() === "evdev")
+                onClicked: {
+                    if (pane.capturingTarget === "secondary") { jot.cancelHotkeyCapture(); pane.capturingTarget = "" }
+                    else { pane.capturingTarget = "secondary"; jot.captureHotkey() }
+                }
+            }
+            JButton {
+                theme: pane.theme
+                small: true
+                visible: (pane.r, jot.secondaryHotkeyName() !== "") && pane.capturingTarget !== "secondary"
+                text: qsTr("Clear")
+                onClicked: jot.setSetting("secondaryHotkeyCode", 0)
             }
         }
         JRow {

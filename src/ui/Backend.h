@@ -57,6 +57,7 @@ public:
 
     // keyboard / insertion capabilities
     Q_INVOKABLE QString hotkeyName() const;
+    Q_INVOKABLE QString secondaryHotkeyName() const;
     Q_INVOKABLE QString keyName(int code) const;
     Q_INVOKABLE void captureHotkey();
     Q_INVOKABLE void cancelHotkeyCapture();
@@ -87,6 +88,10 @@ public:
     Q_INVOKABLE bool geminiKeyStored() const;
     Q_INVOKABLE bool openRouterKeyStored() const;
     Q_INVOKABLE bool elevenLabsKeyStored() const;
+    Q_INVOKABLE QString geminiKeyMask() const;
+    Q_INVOKABLE QString openRouterKeyMask() const;
+    Q_INVOKABLE QString elevenLabsKeyMask() const;
+    Q_INVOKABLE bool copyStoredKey(const QString &account) const;
     Q_INVOKABLE void validateGeminiKey(const QString &key, bool checkModel);
     Q_INVOKABLE bool removeGeminiKey();
     Q_INVOKABLE void validateOpenRouterKey(const QString &key);

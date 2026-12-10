@@ -271,7 +271,7 @@ HotkeyEngine::HotkeyEngine()
     m_timer.setSingleShot(true);
     connect(&m_timer, &QTimer::timeout, this, [this] { feed(HotkeyProcessor::Event::DoubleTapTimeout); });
     connect(&Settings::instance(), &Settings::changed, this, [this](const QString &key) {
-        if (key == "hotkeyCode" || key == "doubleTapLock") applySettings();
+        if (key == "hotkeyCode" || key == "secondaryHotkeyCode" || key == "doubleTapLock") applySettings();
         if (key == "hotkeyBackend") start();
     });
 }
@@ -281,6 +281,9 @@ bool HotkeyEngine::evdevAvailable() const { return EvdevKeyboards::canReadAnyKey
 void HotkeyEngine::applySettings()
 {
     m_hotkey = Settings::instance().hotkeyCode();
+    const int sec = Settings::instance().secondaryHotkeyCode();
+    m_secondaryHotkey = (sec > 0 && sec != m_hotkey) ? sec : 0;
+    m_heldHotkeys.clear();
     m_processor.doubleTapLockEnabled = Settings::instance().doubleTapLockEnabled();
 }
 
@@ -390,6 +393,10 @@ QString HotkeyEngine::keyDisplayName(int code)
     case KEY_INSERT: return QCoreApplication::translate("Jot", "Insert");
     case KEY_SYSRQ: return QCoreApplication::translate("Jot", "Print Screen");
     case KEY_FN: return QCoreApplication::translate("Jot", "Fn");
+    case BTN_SIDE: return QCoreApplication::translate("Jot", "Mouse Side");
+    case BTN_EXTRA: return QCoreApplication::translate("Jot", "Mouse Extra");
+    case BTN_FORWARD: return QCoreApplication::translate("Jot", "Mouse Forward");
+    case BTN_BACK: return QCoreApplication::translate("Jot", "Mouse Back");
     default: break;
     }
     if (code >= KEY_F1 && code <= KEY_F10) return QString("F%1").arg(code - KEY_F1 + 1);
@@ -416,12 +423,12 @@ void HotkeyEngine::onKey(int code, bool down)
     }
     if (down) m_down.insert(code); else m_down.remove(code);
 
-    if (code == m_hotkey) {
-        if (down && !m_hotkeyHeld) {
-            m_hotkeyHeld = true;
-            feed(HotkeyProcessor::Event::HotkeyDown);
-        } else if (!down && m_hotkeyHeld) {
-            m_hotkeyHeld = false;
+    if (code == m_hotkey || (m_secondaryHotkey > 0 && code == m_secondaryHotkey)) {
+        if (down) {
+            const bool wasHeld = !m_heldHotkeys.isEmpty();
+            m_heldHotkeys.insert(code);
+            if (!wasHeld) feed(HotkeyProcessor::Event::HotkeyDown);
+        } else if (m_heldHotkeys.remove(code) && m_heldHotkeys.isEmpty()) {
             feed(HotkeyProcessor::Event::HotkeyUp);
         }
         return;

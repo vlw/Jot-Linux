@@ -4,6 +4,7 @@
 
 #include "core/DictionaryStore.h"
 #include "core/HistoryStore.h"
+#include "core/SecretStore.h"
 #include "core/Settings.h"
 #include "core/TextPipeline.h"
 #include "core/Types.h"
@@ -288,6 +289,14 @@ private slots:
         QCOMPARE(merged[0].id, bt.id);
         QCOMPARE(merged[1].id, usb2.id);
         QCOMPARE(merged[2].id, pci.id);
+    }
+
+    void maskKeyFormatsSecretsSafely()
+    {
+        QCOMPARE(SecretStore::maskKey(""), QString());
+        QCOMPARE(SecretStore::maskKey("   "), QString());
+        QCOMPARE(SecretStore::maskKey("12345678"), QStringLiteral("••••••••"));
+        QCOMPARE(SecretStore::maskKey("  AIzaSyDemoKey1234  "), QStringLiteral("AIza•••1234"));
     }
 };
 

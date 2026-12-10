@@ -439,5 +439,15 @@
   "ElevenLabs API keys": "Ключи API ElevenLabs",
   "Uses the first connected microphone in priority order": "Используется первый подключённый микрофон по приоритету",
   "Jot records from the first connected microphone in this priority list without changing your system default. New Bluetooth headsets are placed above wired microphones automatically.": "Jot записывает с первого подключённого микрофона из этого списка, не меняя системный микрофон по умолчанию. Новые Bluetooth-гарнитуры автоматически встают выше проводных микрофонов.",
-  " (disconnected)": " (отключён)"
+  " (disconnected)": " (отключён)",
+  "Ready — hold %1 or %2 to dictate": "Готов — удерживайте %1 или %2 для диктовки",
+  "Second dictation key": "Вторая клавиша диктовки",
+  "None": "Не задана",
+  "Set…": "Задать…",
+  "Clear": "Очистить",
+  "%1  (KWallet)": "%1  (KWallet)",
+  "Mouse Side": "Боковая кнопка мыши",
+  "Mouse Extra": "Доп. кнопка мыши",
+  "Mouse Forward": "Мышь «Вперёд»",
+  "Mouse Back": "Мышь «Назад»"
 }

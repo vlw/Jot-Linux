@@ -45,7 +45,9 @@ PaneScroll {
                 secret: true
                 code: true
                 implicitWidth: 300
-                placeholder: (pane.r, jot.geminiKeyStored()) ? qsTr("••••••••  (stored in KWallet)") : qsTr("Paste your key")
+                placeholder: (pane.r, jot.geminiKeyStored())
+                    ? qsTr("%1  (KWallet)").arg(jot.geminiKeyMask())
+                    : qsTr("Paste your key")
                 onAccepted: saveGemini.clicked()
             }
             JIcon {
@@ -73,15 +75,22 @@ PaneScroll {
             JButton {
                 id: saveGemini
                 theme: pane.theme
-                text: qsTr("Save & Validate")
-                enabled: geminiField.text.trim() !== "" && pane.geminiStatus !== "validating"
+                text: geminiField.text.trim() === "" && (pane.r, jot.geminiKeyStored()) ? qsTr("Validate Saved Key") : qsTr("Save & Validate")
+                enabled: pane.geminiStatus !== "validating" && (geminiField.text.trim() !== "" || (pane.r, jot.geminiKeyStored()))
                 onClicked: { pane.geminiStatus = "validating"; jot.validateGeminiKey(geminiField.text, false) }
+            }
+            JButton {
+                theme: pane.theme
+                text: qsTr("Copy")
+                doneText: qsTr("Copied")
+                visible: (pane.r, jot.geminiKeyStored())
+                onClicked: jot.copyStoredKey("gemini")
             }
             JButton {
                 theme: pane.theme
                 kind: "destructive"
                 text: qsTr("Remove Key…")
-                visible: ["stored", "valid", "savedOffline"].indexOf(pane.geminiStatus) >= 0
+                visible: (pane.r, jot.geminiKeyStored())
                 onClicked: { jot.removeGeminiKey(); pane.geminiStatus = "missing" }
             }
             Item { Layout.fillWidth: true }
@@ -102,7 +111,9 @@ PaneScroll {
                 secret: true
                 code: true
                 implicitWidth: 300
-                placeholder: (pane.r, jot.elevenLabsKeyStored()) ? qsTr("Stored in KWallet") : qsTr("Paste your ElevenLabs key")
+                placeholder: (pane.r, jot.elevenLabsKeyStored())
+                    ? qsTr("%1  (KWallet)").arg(jot.elevenLabsKeyMask())
+                    : qsTr("Paste your ElevenLabs key")
             }
         }
         RowLayout {
@@ -113,6 +124,14 @@ PaneScroll {
                 text: elField.text === "" ? qsTr("Validate Saved Key") : qsTr("Save & Validate")
                 enabled: !pane.elChecking && (elField.text !== "" || (pane.r, jot.elevenLabsKeyStored()))
                 onClicked: { pane.elChecking = true; pane.elMessage = qsTr("Checking ElevenLabs…"); jot.validateElevenLabsKey(elField.text) }
+            }
+            JButton {
+                theme: pane.theme
+                text: qsTr("Copy")
+                doneText: qsTr("Copied")
+                visible: (pane.r, jot.elevenLabsKeyStored())
+                enabled: !pane.elChecking
+                onClicked: jot.copyStoredKey("elevenlabs")
             }
             JButton {
                 theme: pane.theme
@@ -151,7 +170,9 @@ PaneScroll {
                 secret: true
                 code: true
                 implicitWidth: 300
-                placeholder: (pane.r, jot.openRouterKeyStored()) ? qsTr("Stored in KWallet") : qsTr("Paste your OpenRouter key")
+                placeholder: (pane.r, jot.openRouterKeyStored())
+                    ? qsTr("%1  (KWallet)").arg(jot.openRouterKeyMask())
+                    : qsTr("Paste your OpenRouter key")
             }
         }
         RowLayout {
@@ -162,6 +183,14 @@ PaneScroll {
                 text: orField.text === "" ? qsTr("Validate Saved Key") : qsTr("Save & Validate")
                 enabled: !pane.orChecking && (orField.text !== "" || (pane.r, jot.openRouterKeyStored()))
                 onClicked: { pane.orChecking = true; pane.orMessage = qsTr("Checking OpenRouter…"); jot.validateOpenRouterKey(orField.text) }
+            }
+            JButton {
+                theme: pane.theme
+                text: qsTr("Copy")
+                doneText: qsTr("Copied")
+                visible: (pane.r, jot.openRouterKeyStored())
+                enabled: !pane.orChecking
+                onClicked: jot.copyStoredKey("openrouter")
             }
             JButton {
                 theme: pane.theme

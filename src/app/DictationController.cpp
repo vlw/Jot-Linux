@@ -80,7 +80,12 @@ QString DictationController::readyLine() const
 {
     auto &engine = HotkeyEngine::instance();
     if (engine.backend() == HotkeyEngine::Backend::Portal) return QCoreApplication::translate("Jot", "Ready — hold your Jot shortcut to dictate");
-    return QCoreApplication::translate("Jot", "Ready — hold %1 to dictate").arg(HotkeyEngine::keyDisplayName(Settings::instance().hotkeyCode()));
+    const auto &s = Settings::instance();
+    const QString primary = HotkeyEngine::keyDisplayName(s.hotkeyCode());
+    const int sec = s.secondaryHotkeyCode();
+    if (sec > 0 && sec != s.hotkeyCode())
+        return QCoreApplication::translate("Jot", "Ready — hold %1 or %2 to dictate").arg(primary, HotkeyEngine::keyDisplayName(sec));
+    return QCoreApplication::translate("Jot", "Ready — hold %1 to dictate").arg(primary);
 }
 
 bool DictationController::needsOnboarding() const
@@ -221,7 +226,7 @@ void DictationController::applySettingChange(const QString &key)
         const auto st = m_pill->stateEnum();
         if (st == PillModel::State::IdleDot || st == PillModel::State::Hidden)
             m_pill->setIdle(Settings::instance().showIdleIndicator());
-    } else if (key == "hotkeyCode" || key == "doubleTapLock" || key == "hotkeyBackend") {
+    } else if (key == "hotkeyCode" || key == "secondaryHotkeyCode" || key == "doubleTapLock" || key == "hotkeyBackend") {
         if (m_engineActive && Settings::instance().hasSelectedAPIKey()) m_tray->setStatusLine(readyLine());
     } else if (key == "apiKey" || key == "openRouterKey" || key == "elevenLabsKey" || key == "transcriptionProvider") {
         if (Settings::instance().hasSelectedAPIKey()) {

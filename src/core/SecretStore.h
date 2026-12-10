@@ -20,6 +20,8 @@ public:
     bool setElevenLabsKey(const QString &key);   // empty = delete
     bool available();
     QString lastError() const { return m_lastError; }
+    /// Returns e.g. "AIza•••9xK2" for display without exposing the full secret.
+    static QString maskKey(const QString &key);
 
 signals:
     void keyChanged(const QString &account);

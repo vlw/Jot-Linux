@@ -125,7 +125,8 @@ private:
     QElapsedTimer m_clock;
     Backend m_backend = Backend::None;
     int m_hotkey = 97;
-    bool m_hotkeyHeld = false;
+    int m_secondaryHotkey = 0;
+    QSet<int> m_heldHotkeys;
     bool m_externalSessionActive = false;
     bool m_capturing = false;
     QSet<int> m_down;

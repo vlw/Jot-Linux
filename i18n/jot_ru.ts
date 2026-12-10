@@ -44,10 +44,6 @@ This is not an officially supported Google product.</source>
         <translation>Ключ API</translation>
     </message>
     <message>
-        <source>••••••••  (stored in KWallet)</source>
-        <translation>••••••••  (сохранён в KWallet)</translation>
-    </message>
-    <message>
         <source>Paste your key</source>
         <translation>Вставьте ключ</translation>
     </message>
@@ -70,6 +66,14 @@ This is not an officially supported Google product.</source>
     <message>
         <source>Save &amp; Validate</source>
         <translation>Сохранить и проверить</translation>
+    </message>
+    <message>
+        <source>Copy</source>
+        <translation>Копировать</translation>
+    </message>
+    <message>
+        <source>Copied</source>
+        <translation>Скопировано</translation>
     </message>
     <message>
         <source>Remove Key…</source>
@@ -128,16 +132,16 @@ This is not an officially supported Google product.</source>
         <translation>Ключ API OpenRouter</translation>
     </message>
     <message>
-        <source>Stored in KWallet</source>
-        <translation>Сохранён в KWallet</translation>
-    </message>
-    <message>
         <source>Paste your OpenRouter key</source>
         <translation>Вставьте ключ OpenRouter</translation>
     </message>
     <message>
         <source>Validate Saved Key</source>
         <translation>Проверить сохранённый ключ</translation>
+    </message>
+    <message>
+        <source>%1  (KWallet)</source>
+        <translation>%1  (KWallet)</translation>
     </message>
     <message>
         <source>Checking OpenRouter…</source>
@@ -429,6 +433,22 @@ they're spelled right in every dictation.</source>
     <message>
         <source>Change…</source>
         <translation>Изменить…</translation>
+    </message>
+    <message>
+        <source>Second dictation key</source>
+        <translation>Вторая клавиша диктовки</translation>
+    </message>
+    <message>
+        <source>None</source>
+        <translation>Не задана</translation>
+    </message>
+    <message>
+        <source>Set…</source>
+        <translation>Задать…</translation>
+    </message>
+    <message>
+        <source>Clear</source>
+        <translation>Очистить</translation>
     </message>
     <message>
         <source>Double-tap to lock hands-free</source>
@@ -837,6 +857,10 @@ they're spelled right in every dictation.</source>
         <translation>Готов — удерживайте комбинацию Jot, чтобы диктовать</translation>
     </message>
     <message>
+        <source>Ready — hold %1 or %2 to dictate</source>
+        <translation>Готов — удерживайте %1 или %2 для диктовки</translation>
+    </message>
+    <message>
         <source>Ready — hold %1 to dictate</source>
         <translation>Готов — удерживайте %1, чтобы диктовать</translation>
     </message>
@@ -1139,6 +1163,22 @@ they're spelled right in every dictation.</source>
     <message>
         <source>Fn</source>
         <translation>Fn</translation>
+    </message>
+    <message>
+        <source>Mouse Side</source>
+        <translation>Боковая кнопка мыши</translation>
+    </message>
+    <message>
+        <source>Mouse Extra</source>
+        <translation>Доп. кнопка мыши</translation>
+    </message>
+    <message>
+        <source>Mouse Forward</source>
+        <translation>Мышь «Вперёд»</translation>
+    </message>
+    <message>
+        <source>Mouse Back</source>
+        <translation>Мышь «Назад»</translation>
     </message>
     <message>
         <source>Key %1</source>

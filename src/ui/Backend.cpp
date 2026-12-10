@@ -20,6 +20,7 @@
 #include "IconProvider.h"
 
 #include <QAudioOutput>
+#include <QClipboard>
 #include <QCoreApplication>
 #include <QDesktopServices>
 #include <QDir>
@@ -27,6 +28,7 @@
 #include <QFileInfo>
 #include <QGuiApplication>
 #include <QMediaPlayer>
+#include <QMimeData>
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
 #include <QQuickWindow>
@@ -169,6 +171,7 @@ QVariant Backend::setting(const QString &key) const
     if (key == "audioRetentionDays") return s.audioRetentionDays();
     if (key == "transcriptRetentionHours") return s.transcriptRetentionHours();
     if (key == "hotkeyCode") return s.hotkeyCode();
+    if (key == "secondaryHotkeyCode") return s.secondaryHotkeyCode();
     if (key == "hotkeyBackend") return s.hotkeyBackend();
     if (key == "pasteShortcut") return s.pasteShortcut();
     if (key == "hasCompletedOnboarding") return s.hasCompletedOnboarding();
@@ -234,6 +237,11 @@ void Backend::purgeRetention()
 // ------------------------------------------------------------------ keyboard
 
 QString Backend::hotkeyName() const { return HotkeyEngine::keyDisplayName(Settings::instance().hotkeyCode()); }
+QString Backend::secondaryHotkeyName() const
+{
+    const int sec = Settings::instance().secondaryHotkeyCode();
+    return (sec > 0 && sec != Settings::instance().hotkeyCode()) ? HotkeyEngine::keyDisplayName(sec) : QString();
+}
 QString Backend::keyName(int code) const { return HotkeyEngine::keyDisplayName(code); }
 void Backend::captureHotkey() { HotkeyEngine::instance().captureNextKey(); }
 void Backend::cancelHotkeyCapture() { HotkeyEngine::instance().cancelCapture(); }
@@ -364,19 +372,39 @@ void Backend::stopMicTest()
 bool Backend::geminiKeyStored() const { return !SecretStore::instance().geminiKey().isEmpty(); }
 bool Backend::openRouterKeyStored() const { return !SecretStore::instance().openRouterKey().isEmpty(); }
 bool Backend::elevenLabsKeyStored() const { return !SecretStore::instance().elevenLabsKey().isEmpty(); }
+QString Backend::geminiKeyMask() const { return SecretStore::maskKey(SecretStore::instance().geminiKey()); }
+QString Backend::openRouterKeyMask() const { return SecretStore::maskKey(SecretStore::instance().openRouterKey()); }
+QString Backend::elevenLabsKeyMask() const { return SecretStore::maskKey(SecretStore::instance().elevenLabsKey()); }
+
+bool Backend::copyStoredKey(const QString &account) const
+{
+    QString key;
+    if (account == "gemini") key = SecretStore::instance().geminiKey();
+    else if (account == "openrouter") key = SecretStore::instance().openRouterKey();
+    else if (account == "elevenlabs") key = SecretStore::instance().elevenLabsKey();
+    if (key.isEmpty()) return false;
+    auto *mime = new QMimeData;
+    mime->setText(key);
+    // Tell KDE Klipper (and compatible clipboard managers) not to log this secret in history.
+    mime->setData(QStringLiteral("x-kde-passwordManagerHint"), QByteArrayLiteral("secret"));
+    QGuiApplication::clipboard()->setMimeData(mime);
+    return true;
+}
 
 void Backend::validateGeminiKey(const QString &key, bool checkModel)
 {
-    const QString k = key.trimmed();
+    const QString typed = key.trimmed();
+    const QString k = typed.isEmpty() ? SecretStore::instance().geminiKey() : typed;
+    if (k.isEmpty()) { emit geminiKeyResult("rejected", QString()); return; }
     const auto config = Settings::instance().geminiConfig();
-    GeminiClient::instance().validateKey(config.endpoint, k, [this, k, checkModel, config](GeminiClient::KeyCheck check, QString message) {
+    GeminiClient::instance().validateKey(config.endpoint, k, [this, typed, k, checkModel, config](GeminiClient::KeyCheck check, QString message) {
         if (check == GeminiClient::KeyCheck::Rejected) {
             emit geminiKeyResult("rejected", message);
             return;
         }
         const bool unreachable = check == GeminiClient::KeyCheck::Unreachable;
-        auto save = [this, k, unreachable](bool modelOK) {
-            if (!SecretStore::instance().setGeminiKey(k)) {
+        auto save = [this, typed, k, unreachable](bool modelOK) {
+            if (!typed.isEmpty() && !SecretStore::instance().setGeminiKey(k)) {
                 emit geminiKeyResult("saveFailed", SecretStore::instance().lastError());
                 return;
             }
