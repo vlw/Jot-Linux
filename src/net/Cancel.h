@@ -11,6 +11,7 @@ namespace jot {
 
 struct CancelState {
     bool cancelled = false;
+    bool inCleanup = false;
     QPointer<QNetworkReply> current;
     void cancel()
     {

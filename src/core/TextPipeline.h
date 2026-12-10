@@ -38,8 +38,10 @@ Verdict validate(const QString &raw, const QString &cleaned);
 namespace PromptV1 {
 enum class Tone { Email, WorkChat, PersonalChat, Code, Neutral };
 Tone toneCategory(const QString &appClass);
-QString cleanupPrompt(const QString &raw, Tone tone, const QStringList &vocabulary,
-                      const QList<QPair<QString, QString>> &spellings);
+/// Static cleanup instructions sent in `systemInstruction` so untrusted speech
+/// stays in user `contents` and Gemini's prefix cache can reuse them.
+QString cleanupInstructions(const QStringList &vocabulary, bool hasAudio);
+QString cleanupPrompt(const QString &raw, const QStringList &vocabulary, bool hasAudio);
 bool isTerminal(const QString &appClass);
 }
 
@@ -57,8 +59,15 @@ namespace TimeoutPolicy {
 constexpr double liveFinal = 6;
 constexpr double connect = 5;
 constexpr double slowStateUI = 3;
+constexpr double baseCleanupDeadline = 12;
 inline double overallDeadline(double audioDuration) { return 30 + audioDuration / 4; }
-inline double cleanupDeadline(int textLength) { return std::min(8.0, 3 + double(std::max(0, textLength)) / 1000.0); }
+/// Short dictations keep a 12 s cleanup budget; recordings over 30 s get extra
+/// headroom up to 30 s so audio-aware models finish long recordings.
+inline double cleanupDeadline(std::optional<double> audioDuration)
+{
+    if (!audioDuration || *audioDuration <= 30.0) return baseCleanupDeadline;
+    return std::min(30.0, baseCleanupDeadline + (*audioDuration - 30.0) / 10.0);
+}
 }
 
 // ---------------------------------------------------------------- Levels

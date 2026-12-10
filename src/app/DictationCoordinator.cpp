@@ -41,6 +41,9 @@ DictationCoordinator::DictationCoordinator(QObject *parent)
     connect(&m_budget, &QTimer::timeout, this, [this] {
         // Waited long enough: stop every request and retry, keep the audio in History.
         if (!m_session || m_session->id != m_budgetSession || m_state.kind != SK::Transcribing) return;
+        // If raw transcript is already in hand and only optional cleanup is running,
+        // let cleanup finish within its own bounded cleanupDeadline (it falls back to raw).
+        if (m_inFlight && m_inFlight->inCleanup) return;
         qCWarning(lcSession) << "transcription budget exceeded — giving up, audio kept in History";
         if (m_inFlight) { m_inFlight->cancel(); m_inFlight.reset(); }
         failTranscription(m_budgetSession, TranscriptionError::make(TranscriptionErrorKind::Timeout, "budget"));
@@ -346,8 +349,10 @@ void DictationCoordinator::completeFinalize(const QUuid &sessionID, const AudioC
     };
 
     if (m_liveActiveForSession && m_live) {
+        if (context.options && context.options->formatting.cleanupPass)
+            TranscriptionService::instance().warmCleanupConnection();
         QPointer<LiveTranscriber> live = m_live;
-        live->finish(TimeoutPolicy::liveFinal, result.framesWritten, token,
+        live->finish(TimeoutPolicy::liveFinal, result.framesWritten, audioPath, duration, token,
                      [this, sessionID, token, upload, duration, startedAtMs](LiveTranscriber::FinishOutcome liveOut) {
             if (token->cancelled) return;
             if (liveOut.kind == LiveTranscriber::FinishOutcome::Kind::Completed && liveOut.result) {

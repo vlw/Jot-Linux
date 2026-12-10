@@ -1,5 +1,6 @@
 // Port of Jot (Apache-2.0, Copyright 2026 Google LLC) to Linux/Qt.
 #include "LiveSession.h"
+#include "GeminiClient.h"
 #include "TranscriptionService.h"
 #include "../core/DictionaryStore.h"
 #include "../core/SecretStore.h"
@@ -443,11 +444,12 @@ void LiveTranscriber::begin(std::function<void(bool)> cb)
     });
 }
 
-void LiveTranscriber::finish(double deadline, qint64 framesWritten, CancelToken token,
+void LiveTranscriber::finish(double deadline, qint64 framesWritten, const QString &audioPath,
+                             std::optional<double> audioDuration, CancelToken token,
                              std::function<void(FinishOutcome)> cb)
 {
     QPointer<LiveTranscriber> self(this);
-    m_session->finish(deadline, [self, framesWritten, token, cb](LiveOutcome outcome) {
+    m_session->finish(deadline, [self, framesWritten, audioPath, audioDuration, token, cb](LiveOutcome outcome) {
         if (!self) { cb({FinishOutcome::Kind::Fallback, std::nullopt}); return; }
         if (outcome.kind == LiveOutcome::Kind::Unusable) {
             qCInfo(lcTranscription) << "live session unusable, falling back to upload:" << outcome.reason;
@@ -471,9 +473,16 @@ void LiveTranscriber::finish(double deadline, qint64 framesWritten, CancelToken 
             return;
         }
         const auto options = *self->m_context.options;
+        QByteArray flacAudio;
+        if (options.formatting.cleanupPass && !audioPath.isEmpty()) {
+            QString flacErr;
+            flacAudio = encodeFLACFromWav(audioPath, &flacErr);
+            if (flacAudio.isEmpty())
+                qCInfo(lcTranscription) << "live cleanup without audio: FLAC encode failed (" << flacErr << ")";
+        }
         TranscriptionService::instance().finishTranscript(
             outcome.text, self->m_context, "gemini-3.5-transcribe-live/" + modeKey(options.formatting.mode()),
-            options.formatting, options.geminiConfig, token ? token : makeToken(),
+            options.formatting, options.geminiConfig, flacAudio, audioDuration, token ? token : makeToken(),
             [cb](TranscriptionResult r) { cb({FinishOutcome::Kind::Completed, std::move(r)}); });
     });
 }

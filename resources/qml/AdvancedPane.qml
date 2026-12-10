@@ -168,7 +168,7 @@ PaneScroll {
             label: qsTr("Formatting model")
             JField {
                 theme: pane.theme; code: true; implicitWidth: 340
-                placeholder: "gemini-3.5-flash-lite"
+                placeholder: "gemini-3.8-flash"
                 text: jot.setting("cleanupModelOverride") || ""
                 onEdited: jot.setSetting("cleanupModelOverride", text)
             }

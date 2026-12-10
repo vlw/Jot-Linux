@@ -219,12 +219,36 @@ This is not an officially supported Google product.</source>
         <translation>Умное распознавание</translation>
     </message>
     <message>
-        <source>Shortens filler and repeated ideas while keeping your meaning, uncertainty, names and numbers. Keeps messages as messages and tasks clear. Uses one extra Gemini request; if an edit fails validation or times out, the original transcript is kept. Every finished transcript stays on the clipboard, even if automatic insertion fails.</source>
-        <translation>Сокращает лишнее и повторы, сохраняя смысл, сомнения, имена и числа. Сообщения остаются сообщениями, задачи — чёткими. Требует ещё один запрос к Gemini; если правка не прошла проверку или не успела, остаётся исходный текст. Готовый текст всегда остаётся в буфере обмена, даже если автовставка не сработала.</translation>
+        <source>Shortens filler and repeated ideas while keeping your meaning, uncertainty, names and numbers. The model listens to the recording again and fixes misheard words and endings. Uses one extra Gemini request; if an edit fails validation or times out, the original transcript is kept. Every finished transcript stays on the clipboard, even if automatic insertion fails.</source>
+        <translation>Убирает слова-паразиты и повторы, сохраняя смысл, неуверенность, имена и числа. Модель переслушивает запись и исправляет ослышки и окончания. Использует один дополнительный запрос Gemini; при ошибке проверки или таймауте остаётся исходный текст. Готовый текст всегда попадает в буфер обмена, даже если автовставка не сработала.</translation>
     </message>
     <message>
         <source>Remove repetition and tidy up text</source>
         <translation>Убирать повторы и приводить текст в порядок</translation>
+    </message>
+    <message>
+        <source>Cleanup model</source>
+        <translation>Модель очистки</translation>
+    </message>
+    <message>
+        <source>gemini-3.6-flash — fast (~2 s)</source>
+        <translation>gemini-3.6-flash — быстрая (~2 с)</translation>
+    </message>
+    <message>
+        <source>gemini-3.8-flash — default (~3 s)</source>
+        <translation>gemini-3.8-flash — по умолчанию (~3 с)</translation>
+    </message>
+    <message>
+        <source>gemini-4-hydrogen — Gemini 4, audio + reasoning</source>
+        <translation>gemini-4-hydrogen — Gemini 4, аудио + рассуждения</translation>
+    </message>
+    <message>
+        <source>gemini-3.5-flash-lite — faster and cheaper</source>
+        <translation>gemini-3.5-flash-lite — быстрее и дешевле</translation>
+    </message>
+    <message>
+        <source>%1 — set in Advanced</source>
+        <translation>%1 — задано в «Дополнительно»</translation>
     </message>
     <message>
         <source>Experimental</source>

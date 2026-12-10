@@ -406,5 +406,12 @@
   "Quota or credits exhausted": "Квота или баланс исчерпаны",
   "No connection to the service": "Нет связи с сервисом",
   "The service didn't answer in time": "Сервис не ответил вовремя",
-  "Interrupted — Jot was closed while dictating": "Прервано — Jot закрылся во время диктовки"
+  "Interrupted — Jot was closed while dictating": "Прервано — Jot закрылся во время диктовки",
+  "Shortens filler and repeated ideas while keeping your meaning, uncertainty, names and numbers. The model listens to the recording again and fixes misheard words and endings. Uses one extra Gemini request; if an edit fails validation or times out, the original transcript is kept. Every finished transcript stays on the clipboard, even if automatic insertion fails.": "Убирает слова-паразиты и повторы, сохраняя смысл, неуверенность, имена и числа. Модель переслушивает запись и исправляет ослышки и окончания. Использует один дополнительный запрос Gemini; при ошибке проверки или таймауте остаётся исходный текст. Готовый текст всегда попадает в буфер обмена, даже если автовставка не сработала.",
+  "Cleanup model": "Модель очистки",
+  "gemini-3.6-flash — fast (~2 s)": "gemini-3.6-flash — быстрая (~2 с)",
+  "gemini-3.8-flash — default (~3 s)": "gemini-3.8-flash — по умолчанию (~3 с)",
+  "gemini-4-hydrogen — Gemini 4, audio + reasoning": "gemini-4-hydrogen — Gemini 4, аудио + рассуждения",
+  "gemini-3.5-flash-lite — faster and cheaper": "gemini-3.5-flash-lite — быстрее и дешевле",
+  "%1 — set in Advanced": "%1 — задано в «Дополнительно»"
 }

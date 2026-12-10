@@ -248,15 +248,49 @@ void GeminiClient::transcribeInteraction(const QByteArray &audio, const QString 
          });
 }
 
-void GeminiClient::cleanup(const QString &prompt, const QString &model, const QString &endpoint, double deadline,
-                           CancelToken token, TextCallback cb)
+bool GeminiClient::supportsMinimalThinking(const QString &model)
 {
-    const QJsonObject thinking = model.startsWith("gemini-2") ? QJsonObject{{"thinkingBudget", 0}}
-                                                              : QJsonObject{{"thinkingLevel", "low"}};
+    const QString lowered = model.toLower();
+    return lowered.startsWith("gemini-3.6-flash")
+        || lowered.startsWith("gemini-3.5-flash-lite")
+        || lowered.startsWith("gemini-3.1-flash-lite")
+        || lowered.startsWith("gemini-3-flash");
+}
+
+QJsonObject GeminiClient::cleanupBody(const QString &prompt, const QString &systemInstruction,
+                                      const QByteArray &flacAudio, const QString &model)
+{
+    QJsonObject thinking;
+    if (model.startsWith("gemini-2")) thinking = QJsonObject{{"thinkingBudget", 0}};
+    else if (supportsMinimalThinking(model)) thinking = QJsonObject{{"thinkingLevel", "minimal"}};
+    else thinking = QJsonObject{{"thinkingLevel", "low"}};
+
+    QJsonArray parts;
+    if (!flacAudio.isEmpty()) {
+        parts << QJsonObject{{"inline_data", QJsonObject{
+            {"mime_type", "audio/flac"},
+            {"data", QString::fromLatin1(flacAudio.toBase64())},
+        }}};
+    }
+    parts << QJsonObject{{"text", prompt}};
+
     QJsonObject body{
-        {"contents", QJsonArray{QJsonObject{{"role", "user"}, {"parts", QJsonArray{QJsonObject{{"text", prompt}}}}}}},
+        {"contents", QJsonArray{QJsonObject{{"role", "user"}, {"parts", parts}}}},
         {"generationConfig", QJsonObject{{"temperature", 0}, {"thinkingConfig", thinking}}},
     };
+    if (!systemInstruction.isEmpty()) {
+        body["systemInstruction"] = QJsonObject{
+            {"parts", QJsonArray{QJsonObject{{"text", systemInstruction}}}},
+        };
+    }
+    return body;
+}
+
+void GeminiClient::cleanup(const QString &prompt, const QString &systemInstruction, const QByteArray &flacAudio,
+                           const QString &model, const QString &endpoint, double deadline,
+                           CancelToken token, TextCallback cb)
+{
+    const QJsonObject body = cleanupBody(prompt, systemInstruction, flacAudio, model);
     post("v1beta/models/" + model + ":generateContent", QJsonDocument(body).toJson(QJsonDocument::Compact), endpoint,
          deadline, model, true, token, [cb](QByteArray data, TranscriptionError err) {
              if (!err.ok()) { cb({}, err); return; }

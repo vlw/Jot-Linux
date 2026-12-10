@@ -100,11 +100,34 @@ PaneScroll {
     JSection {
         theme: pane.theme
         visible: !pane.mai
-        footer: qsTr("Shortens filler and repeated ideas while keeping your meaning, uncertainty, names and numbers. Keeps messages as messages and tasks clear. Uses one extra Gemini request; if an edit fails validation or times out, the original transcript is kept. Every finished transcript stays on the clipboard, even if automatic insertion fails.")
+        footer: qsTr("Shortens filler and repeated ideas while keeping your meaning, uncertainty, names and numbers. The model listens to the recording again and fixes misheard words and endings. Uses one extra Gemini request; if an edit fails validation or times out, the original transcript is kept. Every finished transcript stays on the clipboard, even if automatic insertion fails.")
         JRow {
             theme: pane.theme
             label: qsTr("Remove repetition and tidy up text")
             JSwitch { theme: pane.theme; checked: (pane.r, jot.setting("smartCleanupPass")); onToggled: v => jot.setSetting("smartCleanupPass", v) }
+        }
+        JRow {
+            theme: pane.theme
+            visible: (pane.r, jot.setting("smartCleanupPass"))
+            label: qsTr("Cleanup model")
+            JPicker {
+                theme: pane.theme
+                property string cur: (pane.r, String(jot.setting("cleanupModelOverride") || ""))
+                options: {
+                    var presets = [
+                        { text: qsTr("gemini-3.6-flash — fast (~2 s)"), value: "gemini-3.6-flash" },
+                        { text: qsTr("gemini-3.8-flash — default (~3 s)"), value: "" },
+                        { text: qsTr("gemini-4-hydrogen — Gemini 4, audio + reasoning"), value: "gemini-4-hydrogen" },
+                        { text: qsTr("gemini-3.5-flash-lite — faster and cheaper"), value: "gemini-3.5-flash-lite" }
+                    ]
+                    var known = ["", "gemini-3.6-flash", "gemini-3.8-flash", "gemini-4-hydrogen", "gemini-3.5-flash-lite"]
+                    if (cur !== "" && known.indexOf(cur) < 0)
+                        presets.push({ text: qsTr("%1 — set in Advanced").arg(cur), value: cur })
+                    return presets
+                }
+                current: cur === "gemini-3.8-flash" ? "" : cur
+                onPicked: v => jot.setSetting("cleanupModelOverride", v)
+            }
         }
     }
 

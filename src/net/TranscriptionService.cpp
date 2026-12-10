@@ -6,6 +6,7 @@
 #include "../core/Settings.h"
 #include "../core/TextPipeline.h"
 
+#include <QDateTime>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -27,6 +28,12 @@ void TranscriptionService::warmConnection()
 {
     const auto config = Settings::instance().geminiConfig();
     GeminiClient::instance().warmConnection(config.transcribeModel, config.endpoint);
+}
+
+void TranscriptionService::warmCleanupConnection()
+{
+    const auto config = Settings::instance().geminiConfig();
+    GeminiClient::instance().warmConnection(config.cleanupModel, config.endpoint);
 }
 
 bool TranscriptionService::isPermanent(const TranscriptionError &error)
@@ -121,8 +128,8 @@ void TranscriptionService::geminiTranscribe(const QString &audioPath, double dur
     auto finish = [=, this](const QString &raw) {
         const QString trimmed = raw.trimmed();
         if (trimmed.isEmpty()) { cb({}, TranscriptionError::make(TranscriptionErrorKind::EmptyTranscript)); return; }
-        finishTranscript(trimmed, context, config.transcribeModel + "/" + modeKey(policy.mode()), policy, config, token,
-                         [cb](TranscriptionResult r) { cb(r, {}); });
+        finishTranscript(trimmed, context, config.transcribeModel + "/" + modeKey(policy.mode()), policy, config,
+                         flac, duration, token, [cb](TranscriptionResult r) { cb(r, {}); });
     };
 
     send(vocabulary, [=, this](const QString &text, const TranscriptionError &err) {
@@ -145,8 +152,10 @@ void TranscriptionService::geminiTranscribe(const QString &audioPath, double dur
 
 void TranscriptionService::finishTranscript(const QString &text, const DictationContext &context, const QString &modelID,
                                             const FormattingPolicy &policy, const GeminiConfig &config,
+                                            const QByteArray &flacAudio, std::optional<double> audioDuration,
                                             CancelToken token, std::function<void(TranscriptionResult)> cb)
 {
+    Q_UNUSED(context);
     const QString raw = text.trimmed();
     const auto rules = DictionaryStore::instance().replacementRules();
     if (!policy.cleanupPass) {
@@ -154,27 +163,31 @@ void TranscriptionService::finishTranscript(const QString &text, const Dictation
         cb(TranscriptionResult{raw, ReplacementEngine::apply(rules, raw), modelID});
         return;
     }
-    cleanupOrFallback(raw, context, config, token, [=](QString cleaned) {
-        cb(TranscriptionResult{raw, ReplacementEngine::apply(rules, cleaned), modelID + "+" + config.cleanupModel});
+    cleanupOrFallback(raw, flacAudio, audioDuration, config, token, [=](QString cleaned, bool applied) {
+        const QString finalModelID = applied ? (modelID + "+" + config.cleanupModel) : modelID;
+        cb(TranscriptionResult{raw, ReplacementEngine::apply(rules, cleaned), finalModelID});
     });
 }
 
-void TranscriptionService::cleanupOrFallback(const QString &raw, const DictationContext &context,
-                                             const GeminiConfig &config, CancelToken token,
-                                             std::function<void(QString)> cb)
+void TranscriptionService::cleanupOrFallback(const QString &raw, const QByteArray &flacAudio,
+                                             std::optional<double> audioDuration, const GeminiConfig &config,
+                                             CancelToken token, std::function<void(QString, bool)> cb)
 {
     auto &dict = DictionaryStore::instance();
-    const auto tone = PromptV1::toneCategory(context.targetAppClass);
-    const QString prompt = PromptV1::cleanupPrompt(raw, tone, dict.sanitizedVocabulary(), dict.spellings());
-    // A separate token so a cleanup miss never cancels the dictation itself.
-    CancelToken cleanupToken = makeToken();
-    if (token && token->cancelled) cleanupToken->cancelled = true;
-    GeminiClient::instance().cleanup(prompt, config.cleanupModel, config.endpoint,
-                                     TimeoutPolicy::cleanupDeadline(int(raw.size())), cleanupToken,
+    const QString systemInstruction = PromptV1::cleanupInstructions(dict.sanitizedVocabulary(), !flacAudio.isEmpty());
+    const QString userPrompt = QStringLiteral("Transcript:\n") + raw;
+    if (token) token->inCleanup = true;
+    const double deadline = TimeoutPolicy::cleanupDeadline(audioDuration);
+    const qint64 startedMs = QDateTime::currentMSecsSinceEpoch();
+    GeminiClient::instance().cleanup(userPrompt, systemInstruction, flacAudio, config.cleanupModel, config.endpoint,
+                                     deadline, token,
                                      [=](const QString &response, const TranscriptionError &err) {
+        if (token) token->inCleanup = false;
+        const qint64 ms = QDateTime::currentMSecsSinceEpoch() - startedMs;
         if (!err.ok()) {
-            qCInfo(lcTranscription) << "cleanup unavailable (" << err.describe() << ") — inserting raw";
-            cb(raw);
+            qCInfo(lcTranscription) << "cleanup" << config.cleanupModel << "unavailable (" << err.describe()
+                                    << ") in" << ms << "ms — inserting raw";
+            cb(raw, false);
             return;
         }
         const QString cleaned = ValidationGate::stripArtifacts(response);
@@ -182,15 +195,18 @@ void TranscriptionService::cleanupOrFallback(const QString &raw, const Dictation
         if (!verdict.accepted) {
             auto &s = Settings::instance();
             const int trips = s.recordGateTrip();
-            qCWarning(lcTranscription) << "cleanup gate REJECTED (" << verdict.reason << ", trip #" << trips << "in 24h) — inserting raw";
+            qCWarning(lcTranscription) << "cleanup" << config.cleanupModel << "gate REJECTED (" << verdict.reason
+                                       << ", trip #" << trips << "in 24h) in" << ms << "ms — inserting raw";
             if (trips >= 3 && s.smartCleanupPassEnabled()) {
                 s.setSmartCleanupPass(false);
                 emit s.smartFormattingAutoDegraded();
             }
-            cb(raw);
+            cb(raw, false);
             return;
         }
-        cb(cleaned);
+        qCInfo(lcTranscription) << "cleanup" << config.cleanupModel << "ok in" << ms << "ms"
+                                << (flacAudio.isEmpty() ? "(text-only)" : "(audio-aware)");
+        cb(cleaned, true);
     });
 }
 

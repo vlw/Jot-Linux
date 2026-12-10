@@ -27,7 +27,7 @@ struct GeminiConfig {
     QString endpoint = QStringLiteral("https://generativelanguage.googleapis.com");
     // PRODUCT DECISION (upstream): Jot ships on gemini-3.5-transcribe.
     QString transcribeModel = QStringLiteral("gemini-3.5-transcribe");
-    QString cleanupModel = QStringLiteral("gemini-3.5-flash-lite");
+    QString cleanupModel = QStringLiteral("gemini-3.8-flash");
     bool operator==(const GeminiConfig &) const = default;
 };
 

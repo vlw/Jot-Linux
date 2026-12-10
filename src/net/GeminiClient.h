@@ -27,8 +27,12 @@ public:
     void transcribeInteraction(const QByteArray &audio, const QString &mimeType, const QString &model,
                                const QString &endpoint, TranscriptionMode mode, const QStringList &customVocabulary,
                                double deadline, CancelToken token, TextCallback cb);
-    void cleanup(const QString &prompt, const QString &model, const QString &endpoint, double deadline,
+    void cleanup(const QString &prompt, const QString &systemInstruction, const QByteArray &flacAudio,
+                 const QString &model, const QString &endpoint, double deadline,
                  CancelToken token, TextCallback cb);
+    static bool supportsMinimalThinking(const QString &model);
+    static QJsonObject cleanupBody(const QString &prompt, const QString &systemInstruction,
+                                   const QByteArray &flacAudio, const QString &model);
 
     enum class KeyCheck { Valid, Rejected, Unreachable };
     void validateKey(const QString &endpoint, const QString &key, std::function<void(KeyCheck, QString)> cb);

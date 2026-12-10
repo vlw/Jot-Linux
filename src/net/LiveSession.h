@@ -147,7 +147,8 @@ public:
 
     void enqueue(const QByteArray &pcm) { m_session->enqueue(pcm); }
     void begin(std::function<void(bool)> cb);
-    void finish(double deadline, qint64 framesWritten, CancelToken token, std::function<void(FinishOutcome)> cb);
+    void finish(double deadline, qint64 framesWritten, const QString &audioPath, std::optional<double> audioDuration,
+                CancelToken token, std::function<void(FinishOutcome)> cb);
     void abort() { m_session->abort(); }
     LiveSession *session() const { return m_session; }
 
