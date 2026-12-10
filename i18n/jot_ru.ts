@@ -415,12 +415,20 @@ they're spelled right in every dictation.</source>
         <translation>Как в системе</translation>
     </message>
     <message>
-        <source>Press once to start recording, press again to finish. Esc cancels.</source>
-        <translation>Одно нажатие начинает запись, второе заканчивает. Esc отменяет.</translation>
+        <source>Press once to start recording, press again to finish.</source>
+        <translation>Одно нажатие начинает запись, второе заканчивает.</translation>
     </message>
     <message>
-        <source>Hold to talk. Tap Space while holding to go hands-free. Esc cancels.</source>
-        <translation>Удерживайте, чтобы говорить. Нажмите Space, удерживая клавишу, — режим без рук. Esc отменяет.</translation>
+        <source>Hold to talk. Tap Space while holding to go hands-free.</source>
+        <translation>Удерживайте для записи. Нажмите Пробел во время удержания для hands-free.</translation>
+    </message>
+    <message>
+        <source>Esc or × on the pill cancels.</source>
+        <translation>Отмена — по Esc или × на пилюле.</translation>
+    </message>
+    <message>
+        <source>Cancel using × on the pill — Esc passes through to the focused app.</source>
+        <translation>Отмена — по × на пилюле; Esc уходит в активное окно.</translation>
     </message>
     <message>
         <source>Dictation key</source>
@@ -469,6 +477,10 @@ they're spelled right in every dictation.</source>
     <message>
         <source>Double-tap to lock hands-free</source>
         <translation>Двойное нажатие — режим без рук</translation>
+    </message>
+    <message>
+        <source>Esc cancels dictation</source>
+        <translation>Отменять диктовку по Esc</translation>
     </message>
     <message>
         <source>Keyboard access</source>

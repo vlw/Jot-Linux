@@ -124,9 +124,15 @@ void DictationController::start()
             m_tray->setStatusLine(readyLine());
         }
     });
-    connect(m_pill, &PillModel::stopRequested, this, [this] { m_coordinator->handle(HotkeyIntent::Finalize); });
+    connect(m_pill, &PillModel::stopRequested, this, [this] {
+        HotkeyEngine::instance().resetGrammar();
+        m_coordinator->handle(HotkeyIntent::Finalize);
+    });
     connect(m_pill, &PillModel::dotRequested, this, &DictationController::startHandsFree);
-    connect(m_pill, &PillModel::cancelRequested, this, [this] { m_coordinator->handle(HotkeyIntent::Cancel); });
+    connect(m_pill, &PillModel::cancelRequested, this, [this] {
+        HotkeyEngine::instance().resetGrammar();
+        m_coordinator->handle(HotkeyIntent::Cancel);
+    });
     connect(&settings, &Settings::changed, this, &DictationController::applySettingChange);
     connect(&SecretStore::instance(), &SecretStore::keyChanged, this, [this](const QString &account) {
         if (account == "gemini") applySettingChange("apiKey");

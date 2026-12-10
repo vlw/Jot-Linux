@@ -97,6 +97,9 @@ public:
     QString hotkeyMode() const { return value("hotkeyMode", "hold").toString() == "toggle" ? QStringLiteral("toggle") : QStringLiteral("hold"); }
     bool hotkeyToggleMode() const { return hotkeyMode() == "toggle"; }
     void setHotkeyMode(const QString &m) { set("hotkeyMode", m == "toggle" ? "toggle" : "hold"); }
+    /// Default false: Esc reaches the focused app and never cancels dictation; cancel via × on the pill.
+    bool escCancelsDictation() const { return value("escCancelsDictation", false).toBool(); }
+    void setEscCancelsDictation(bool v) { set("escCancelsDictation", v); }
     /// "auto" | "evdev" | "portal"
     QString hotkeyBackend() const { return value("hotkeyBackend", "auto").toString(); }
     void setHotkeyBackend(const QString &v) { set("hotkeyBackend", v); }

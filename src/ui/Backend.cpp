@@ -173,6 +173,7 @@ QVariant Backend::setting(const QString &key) const
     if (key == "hotkeyCode") return s.hotkeyCode();
     if (key == "secondaryHotkeyCode") return s.secondaryHotkeyCode();
     if (key == "hotkeyMode") return s.hotkeyMode();
+    if (key == "escCancelsDictation") return s.escCancelsDictation();
     if (key == "hotkeyBackend") return s.hotkeyBackend();
     if (key == "pasteShortcut") return s.pasteShortcut();
     if (key == "hasCompletedOnboarding") return s.hasCompletedOnboarding();

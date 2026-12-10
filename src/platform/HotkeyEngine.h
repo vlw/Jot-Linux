@@ -128,6 +128,7 @@ private:
     int m_secondaryHotkey = 0;
     QSet<int> m_heldHotkeys;
     bool m_externalSessionActive = false;
+    bool m_escCancels = false;
     bool m_capturing = false;
     QSet<int> m_down;
 };

@@ -271,7 +271,8 @@ HotkeyEngine::HotkeyEngine()
     m_timer.setSingleShot(true);
     connect(&m_timer, &QTimer::timeout, this, [this] { feed(HotkeyProcessor::Event::DoubleTapTimeout); });
     connect(&Settings::instance(), &Settings::changed, this, [this](const QString &key) {
-        if (key == "hotkeyCode" || key == "secondaryHotkeyCode" || key == "hotkeyMode" || key == "doubleTapLock") applySettings();
+        if (key == "hotkeyCode" || key == "secondaryHotkeyCode" || key == "hotkeyMode"
+            || key == "doubleTapLock" || key == "escCancelsDictation") applySettings();
         if (key == "hotkeyBackend") start();
     });
 }
@@ -291,6 +292,7 @@ void HotkeyEngine::applySettings()
     }
     m_processor.toggleModeEnabled = toggle;
     m_processor.doubleTapLockEnabled = Settings::instance().doubleTapLockEnabled();
+    m_escCancels = Settings::instance().escCancelsDictation();
 }
 
 bool HotkeyEngine::start()
@@ -441,7 +443,8 @@ void HotkeyEngine::onKey(int code, bool down)
     }
     if (!down) return;
     if (code == KEY_ESC) {
-        if (m_processor.isSessionActive() || m_externalSessionActive) feed(HotkeyProcessor::Event::EscDown);
+        if (m_escCancels && (m_processor.isSessionActive() || m_externalSessionActive))
+            feed(HotkeyProcessor::Event::EscDown);
         return;
     }
     if (code == KEY_SPACE && m_processor.isKeyHeld()) {

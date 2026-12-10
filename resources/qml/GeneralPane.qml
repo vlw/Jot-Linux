@@ -49,9 +49,13 @@ PaneScroll {
         id: hotkeySection
         theme: pane.theme
         readonly property bool toggleMode: (pane.r, jot.setting("hotkeyMode") === "toggle")
-        footer: toggleMode
-            ? qsTr("Press once to start recording, press again to finish. Esc cancels.")
-            : qsTr("Hold to talk. Tap Space while holding to go hands-free. Esc cancels.")
+        readonly property bool escCancels: (pane.r, jot.setting("escCancelsDictation"))
+        footer: (toggleMode
+            ? qsTr("Press once to start recording, press again to finish.")
+            : qsTr("Hold to talk. Tap Space while holding to go hands-free."))
+            + " " + (escCancels
+            ? qsTr("Esc or × on the pill cancels.")
+            : qsTr("Cancel using × on the pill — Esc passes through to the focused app."))
         JRow {
             theme: pane.theme
             label: qsTr("Dictation key")
@@ -117,6 +121,15 @@ PaneScroll {
                 theme: pane.theme
                 checked: (pane.r, jot.setting("doubleTapLock"))
                 onToggled: v => jot.setSetting("doubleTapLock", v)
+            }
+        }
+        JRow {
+            theme: pane.theme
+            label: qsTr("Esc cancels dictation")
+            JSwitch {
+                theme: pane.theme
+                checked: (pane.r, jot.setting("escCancelsDictation"))
+                onToggled: v => jot.setSetting("escCancelsDictation", v)
             }
         }
     }

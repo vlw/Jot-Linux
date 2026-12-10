@@ -456,5 +456,10 @@
   "Press once to start recording, press again to finish. Esc cancels.": "Одно нажатие начинает запись, второе заканчивает. Esc отменяет.",
   "Key mode": "Режим клавиши",
   "Hold to talk": "Удерживать для записи",
-  "Press to start, press to stop": "Нажать — начать, нажать — закончить"
+  "Press to start, press to stop": "Нажать — начать, нажать — закончить",
+  "Press once to start recording, press again to finish.": "Одно нажатие начинает запись, второе заканчивает.",
+  "Hold to talk. Tap Space while holding to go hands-free.": "Удерживайте для записи. Нажмите Пробел во время удержания для hands-free.",
+  "Esc or × on the pill cancels.": "Отмена — по Esc или × на пилюле.",
+  "Cancel using × on the pill — Esc passes through to the focused app.": "Отмена — по × на пилюле; Esc уходит в активное окно.",
+  "Esc cancels dictation": "Отменять диктовку по Esc"
 }
