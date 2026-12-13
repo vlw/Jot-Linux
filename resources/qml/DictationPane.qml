@@ -9,6 +9,7 @@ PaneScroll {
     readonly property bool mai: provider === "mai"
     readonly property bool elevenLabs: provider === "elevenlabs"
     readonly property bool gemini: provider === "gemini"
+    readonly property bool hydrogen: provider === "hydrogen"
     readonly property bool legacy: (r, jot.setting("legacyTranscribeEndpoint"))
     readonly property bool activeCleanup: (r, elevenLabs ? jot.setting("elevenLabsCleanupPass") : jot.setting("smartCleanupPass"))
 
@@ -18,6 +19,8 @@ PaneScroll {
             ? qsTr("MAI sends audio through OpenRouter to Azure after you release the key. No Live streaming or extra Gemini cleanup. Changes apply to the next dictation or retry.")
             : pane.elevenLabs
             ? qsTr("ElevenLabs Scribe v3 supports Russian and English code-switching with Live streaming and optional Google audio-aware cleanup. Changes apply to the next dictation or retry.")
+            : pane.hydrogen
+            ? qsTr("After you stop, Jot sends the recording and dictionary terms only to Google. Hydrogen returns the edited text directly in one request, without a separate transcription pass. Uses your Gemini key.")
             : qsTr("Gemini can stream while you speak with Live enabled. Your Gemini settings are saved separately. Changes apply to the next dictation or retry.")
         JRow {
             theme: pane.theme
@@ -26,6 +29,7 @@ PaneScroll {
                 theme: pane.theme
                 options: [
                     { text: "Gemini", value: "gemini" },
+                    { text: "Gemini 4 Hydrogen", value: "hydrogen" },
                     { text: "ElevenLabs Scribe v3", value: "elevenlabs" },
                     { text: "MAI-Transcribe-2", value: "mai" }
                 ]
@@ -43,6 +47,37 @@ PaneScroll {
                 current: (pane.r, jot.setting("maiStyle"))
                 onPicked: v => jot.setSetting("maiStyle", v)
             }
+        }
+        JRow {
+            theme: pane.theme
+            visible: pane.hydrogen
+            label: qsTr("Soften profanity")
+            JSwitch {
+                theme: pane.theme
+                checked: (pane.r, jot.setting("cleanupSoftenProfanity"))
+                onToggled: v => jot.setSetting("cleanupSoftenProfanity", v)
+            }
+        }
+        JRow {
+            theme: pane.theme
+            visible: pane.hydrogen
+            label: qsTr("Clearer technical tasks (strict, no inventing)")
+            JSwitch {
+                theme: pane.theme
+                checked: (pane.r, jot.setting("cleanupTechnicalSpecs"))
+                onToggled: v => jot.setSetting("cleanupTechnicalSpecs", v)
+            }
+        }
+        Text {
+            Layout.leftMargin: 12
+            Layout.rightMargin: 12
+            Layout.bottomMargin: 8
+            visible: pane.hydrogen && !(pane.r, jot.geminiKeyStored())
+            text: qsTr("Add a Gemini API key in Settings → Advanced — Hydrogen won't run without it.")
+            font: pane.theme.labelSmall
+            color: pane.theme.error
+            wrapMode: Text.WordWrap
+            Layout.fillWidth: true
         }
     }
 
@@ -188,7 +223,9 @@ PaneScroll {
         header: qsTr("Experimental")
         footer: {
             pane.r
-            if (pane.mai) return qsTr("Live is available with Gemini and ElevenLabs. Your Live setting is preserved when you use MAI.")
+            if (pane.mai || pane.hydrogen)
+                return qsTr("Live is available with Gemini and ElevenLabs. Your Live setting is preserved when you use %1.")
+                    .arg(pane.hydrogen ? "Gemini 4 Hydrogen" : "MAI")
             if (pane.gemini && pane.legacy) return qsTr("Live transcription is unavailable while the legacy transcription endpoint is on in Advanced.")
             var base = qsTr("Loud rooms judges your voice against the actual room noise instead of a fixed level. Live streams your voice as you speak instead of uploading at the end, then applies the same text cleanup. If the connection stumbles it falls back to the saved recording.")
             var summary = jot.liveSummary()
@@ -201,6 +238,7 @@ PaneScroll {
         }
         JRow {
             theme: pane.theme
+            visible: !pane.hydrogen
             label: qsTr("Live transcription")
             enabled: pane.elevenLabs || (pane.gemini && !pane.legacy)
             JSwitch {

@@ -55,8 +55,8 @@ PaneScroll {
         footer: qsTr("Audio and dictionary terms go to the selected service. No analytics, screenshots or keystroke logging.")
         Repeater {
             model: [
-                [qsTr("Audio"), qsTr("Gemini: Google. MAI: OpenRouter / Azure.")],
-                [qsTr("Transcript text"), qsTr("Gemini cleanup sends text to Google when enabled. MAI cleanup runs with transcription.")],
+                [qsTr("Audio"), qsTr("Gemini and Hydrogen: Google. MAI: OpenRouter / Azure. Scribe v3: ElevenLabs.")],
+                [qsTr("Transcript text"), qsTr("Google cleanup sends the text and recording to Google when enabled for Gemini or ElevenLabs. Hydrogen edits directly from audio. MAI cleanup runs with transcription.")],
                 [qsTr("Dictionary terms"), qsTr("Sent with the audio, so names are spelled right as you speak")],
                 [qsTr("Everything else"), qsTr("Never leaves this computer")],
             ]

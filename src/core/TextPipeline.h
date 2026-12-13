@@ -42,6 +42,9 @@ Tone toneCategory(const QString &appClass);
 /// stays in user `contents` and Gemini's prefix cache can reuse them.
 QString cleanupInstructions(const QStringList &vocabulary, bool hasAudio,
                             bool softenProfanity = true, bool technicalSpecs = false);
+/// Direct audio-to-edited-text instructions for one-shot Gemini 4 Hydrogen dictation.
+QString directInstructions(const QStringList &vocabulary,
+                           bool softenProfanity = true, bool technicalSpecs = false);
 QString cleanupPrompt(const QString &raw, const QStringList &vocabulary, bool hasAudio,
                       bool softenProfanity = true, bool technicalSpecs = false);
 bool isTerminal(const QString &appClass);

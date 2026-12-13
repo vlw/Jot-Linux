@@ -39,6 +39,7 @@ public:
     MAIStyle maiStyle() const { return value("maiStyle", "verbatim").toString() == "clean" ? MAIStyle::Clean : MAIStyle::Verbatim; }
     void setMAIStyle(MAIStyle s) { set("maiStyle", maiStyleKey(s)); }
     TranscriptionOptions transcriptionOptions() const;
+    static TranscriptionOptions normalizedOptions(TranscriptionOptions o);
     bool hasSelectedAPIKey() const;
 
     GeminiConfig geminiConfig() const;

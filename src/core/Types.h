@@ -8,11 +8,12 @@
 
 namespace jot {
 
-enum class TranscriptionProvider { Gemini, MAI, ElevenLabs };
+enum class TranscriptionProvider { Gemini, Hydrogen, MAI, ElevenLabs };
 inline QString providerKey(TranscriptionProvider p)
 {
     switch (p) {
     case TranscriptionProvider::Gemini: return QStringLiteral("gemini");
+    case TranscriptionProvider::Hydrogen: return QStringLiteral("hydrogen");
     case TranscriptionProvider::MAI: return QStringLiteral("mai");
     case TranscriptionProvider::ElevenLabs: return QStringLiteral("elevenlabs");
     }
@@ -22,6 +23,7 @@ inline QString providerDisplayName(TranscriptionProvider p)
 {
     switch (p) {
     case TranscriptionProvider::Gemini: return QStringLiteral("Gemini");
+    case TranscriptionProvider::Hydrogen: return QStringLiteral("Gemini 4 Hydrogen");
     case TranscriptionProvider::MAI: return QStringLiteral("MAI-Transcribe-2");
     case TranscriptionProvider::ElevenLabs: return QStringLiteral("ElevenLabs Scribe v3");
     }
@@ -30,7 +32,8 @@ inline QString providerDisplayName(TranscriptionProvider p)
 inline QString providerServiceName(TranscriptionProvider p)
 {
     switch (p) {
-    case TranscriptionProvider::Gemini: return QStringLiteral("Gemini");
+    case TranscriptionProvider::Gemini:
+    case TranscriptionProvider::Hydrogen: return QStringLiteral("Gemini");
     case TranscriptionProvider::MAI: return QStringLiteral("MAI / OpenRouter");
     case TranscriptionProvider::ElevenLabs: return QStringLiteral("ElevenLabs");
     }
@@ -39,7 +42,8 @@ inline QString providerServiceName(TranscriptionProvider p)
 inline QString providerKeyName(TranscriptionProvider p)
 {
     switch (p) {
-    case TranscriptionProvider::Gemini: return QStringLiteral("Gemini");
+    case TranscriptionProvider::Gemini:
+    case TranscriptionProvider::Hydrogen: return QStringLiteral("Gemini");
     case TranscriptionProvider::MAI: return QStringLiteral("OpenRouter");
     case TranscriptionProvider::ElevenLabs: return QStringLiteral("ElevenLabs");
     }

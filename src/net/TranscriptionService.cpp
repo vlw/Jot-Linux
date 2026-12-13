@@ -27,7 +27,12 @@ TranscriptionService &TranscriptionService::instance()
 
 void TranscriptionService::warmConnection()
 {
-    const auto config = Settings::instance().geminiConfig();
+    auto &s = Settings::instance();
+    if (s.transcriptionProvider() == TranscriptionProvider::Hydrogen) {
+        GeminiClient::instance().warmConnection(QStringLiteral("gemini-4-hydrogen"), GeminiConfig{}.endpoint);
+        return;
+    }
+    const auto config = s.geminiConfig();
     GeminiClient::instance().warmConnection(config.transcribeModel, config.endpoint);
 }
 
@@ -54,7 +59,9 @@ bool TranscriptionService::isPermanent(const TranscriptionError &error)
 void TranscriptionService::transcribe(const QString &audioPath, double durationSeconds, const DictationContext &context,
                                       CancelToken token, ResultCallback cb)
 {
-    const TranscriptionOptions options = context.options.value_or(Settings::instance().transcriptionOptions());
+    const TranscriptionOptions options = context.options
+        ? Settings::normalizedOptions(*context.options)
+        : Settings::instance().transcriptionOptions();
     attempt(audioPath, durationSeconds, context, options, token, 1, 0, 0, cb);
 }
 
@@ -96,6 +103,7 @@ void TranscriptionService::transcribeOnce(const QString &audioPath, double durat
 {
     switch (options.provider) {
     case TranscriptionProvider::Gemini:
+    case TranscriptionProvider::Hydrogen:
         geminiTranscribe(audioPath, duration, context, options, token, cb);
         return;
     case TranscriptionProvider::ElevenLabs:
@@ -137,9 +145,26 @@ void TranscriptionService::geminiTranscribe(const QString &audioPath, double dur
     }
     // Read once per dictation: a toggle flipped mid-flight must not change the rules.
     QStringList vocabulary = DictionaryStore::instance().sanitizedVocabulary();
+    const double deadline = TimeoutPolicy::overallDeadline(duration);
+
+    if (options.provider == TranscriptionProvider::Hydrogen) {
+        const QString systemInstruction = PromptV1::directInstructions(
+            vocabulary, policy.softenProfanity, policy.technicalSpecs);
+        const QString userPrompt = QStringLiteral("Transcribe this recording and return only the edited dictation.");
+        GeminiClient::instance().cleanup(userPrompt, systemInstruction, flac, config.transcribeModel, config.endpoint,
+                                         deadline, token,
+                                         [=, this](const QString &text, const TranscriptionError &err) {
+            if (!err.ok()) { cb({}, err); return; }
+            const QString cleaned = ValidationGate::stripArtifacts(text).trimmed();
+            if (cleaned.isEmpty()) { cb({}, TranscriptionError::make(TranscriptionErrorKind::EmptyTranscript)); return; }
+            finishTranscript(cleaned, context, config.transcribeModel, policy, config, flac, duration, token,
+                             [cb](TranscriptionResult r) { cb(r, {}); });
+        });
+        return;
+    }
+
     const QString vocabKey = vocabulary.join('\x1f');
     if (m_hasBlockedVocabulary && m_blockedVocabulary == vocabKey) vocabulary.clear();
-    const double deadline = TimeoutPolicy::overallDeadline(duration);
     const bool legacy = options.legacy;
 
     auto send = [=](const QStringList &terms, GeminiClient::TextCallback done) {

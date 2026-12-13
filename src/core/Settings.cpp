@@ -47,9 +47,24 @@ void Settings::remove(const QString &key)
 TranscriptionProvider Settings::transcriptionProvider() const
 {
     const QString raw = value("transcriptionProvider", "gemini").toString();
+    if (raw == "hydrogen") return TranscriptionProvider::Hydrogen;
     if (raw == "mai") return TranscriptionProvider::MAI;
     if (raw == "elevenlabs") return TranscriptionProvider::ElevenLabs;
     return TranscriptionProvider::Gemini;
+}
+
+TranscriptionOptions Settings::normalizedOptions(TranscriptionOptions o)
+{
+    // Direct Hydrogen dictation must not inherit a custom Gemini endpoint, transcribe override,
+    // or a second paid cleanup pass; it keeps the user's profanity and technical-specs toggles.
+    if (o.provider == TranscriptionProvider::Hydrogen) {
+        o.geminiConfig = GeminiConfig{};
+        o.geminiConfig.transcribeModel = QStringLiteral("gemini-4-hydrogen");
+        o.formatting.nativeSmart = false;
+        o.formatting.cleanupPass = false;
+        o.live = false;
+    }
+    return o;
 }
 
 TranscriptionOptions Settings::transcriptionOptions() const
@@ -63,13 +78,14 @@ TranscriptionOptions Settings::transcriptionOptions() const
     o.elevenLabsLive = elevenLabsLive();
     o.legacy = usesLegacyTranscribeEndpoint();
     o.live = liveTranscriptionActive();
-    return o;
+    return normalizedOptions(std::move(o));
 }
 
 bool Settings::hasSelectedAPIKey() const
 {
     switch (transcriptionProvider()) {
-    case TranscriptionProvider::Gemini: return !SecretStore::instance().geminiKey().isEmpty();
+    case TranscriptionProvider::Gemini:
+    case TranscriptionProvider::Hydrogen: return !SecretStore::instance().geminiKey().isEmpty();
     case TranscriptionProvider::MAI: return !SecretStore::instance().openRouterKey().isEmpty();
     case TranscriptionProvider::ElevenLabs: return !SecretStore::instance().elevenLabsKey().isEmpty();
     }

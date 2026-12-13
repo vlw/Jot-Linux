@@ -223,6 +223,10 @@ This is not an officially supported Google product.</source>
         <translation>ElevenLabs Scribe v3 поддерживает русскую и английскую речь с Live-стримингом и опциональной очисткой Google со звуком. Изменения применятся к следующей диктовке или повтору.</translation>
     </message>
     <message>
+        <source>After you stop, Jot sends the recording and dictionary terms only to Google. Hydrogen returns the edited text directly in one request, without a separate transcription pass. Uses your Gemini key.</source>
+        <translation>После остановки Jot отправляет запись и слова из словаря только в Google. Hydrogen сразу возвращает готовый текст за один запрос, без отдельного прохода распознавания. Используется ключ Gemini.</translation>
+    </message>
+    <message>
         <source>Gemini can stream while you speak with Live enabled. Your Gemini settings are saved separately. Changes apply to the next dictation or retry.</source>
         <translation>С включённым Live Gemini получает звук прямо во время речи. Настройки Gemini сохраняются отдельно. Изменения применяются к следующей диктовке или повтору.</translation>
     </message>
@@ -233,6 +237,10 @@ This is not an officially supported Google product.</source>
     <message>
         <source>MAI mode</source>
         <translation>Режим MAI</translation>
+    </message>
+    <message>
+        <source>Add a Gemini API key in Settings → Advanced — Hydrogen won't run without it.</source>
+        <translation>Добавьте ключ Gemini в Настройки → Дополнительно — без него Hydrogen не запустится.</translation>
     </message>
     <message>
         <source>If no text arrives within this time after you release the key, Jot stops waiting and keeps the recording in History for Retry. Long recordings get 1 extra second per 10 s of audio beyond 30 s. Recordings shorter than the minimum are treated as accidental presses and never sent. The × on the pill cancels waiting at any moment.</source>
@@ -327,10 +335,6 @@ This is not an officially supported Google product.</source>
         <translation>Экспериментальное</translation>
     </message>
     <message>
-        <source>Live is available with Gemini and ElevenLabs. Your Live setting is preserved when you use MAI.</source>
-        <translation>Live доступен для Gemini и ElevenLabs. Настройка Live сохраняется, когда выбран MAI.</translation>
-    </message>
-    <message>
         <source>Loud rooms judges your voice against the actual room noise instead of a fixed level. Live streams your voice as you speak instead of uploading at the end, then applies the same text cleanup. If the connection stumbles it falls back to the saved recording.</source>
         <translation>Шумные помещения оценивают голос относительно реального фона комнаты, а не фиксированного порога. Live передаёт голос по мере речи вместо загрузки в конце и применяет ту же очистку текста. При сбое связи используется сохранённая запись.</translation>
     </message>
@@ -345,6 +349,10 @@ This is not an officially supported Google product.</source>
     <message>
         <source>Removes filler words and applies self-corrections ("at 2 — actually 3") as it transcribes. Can occasionally drop contrasts or negations — turn off for word-for-word dictation, or enable text cleanup below for full audio-aware editing.</source>
         <translation>Убирает слова-паразиты и самоисправления («в 2 — нет, в 3») прямо при распознавании. Иногда может съедать противопоставления и отрицания — выключите для дословной диктовки или включите очистку текста ниже для полной правки по аудио.</translation>
+    </message>
+    <message>
+        <source>Live is available with Gemini and ElevenLabs. Your Live setting is preserved when you use %1.</source>
+        <translation>Live доступен для Gemini и ElevenLabs. Настройка Live сохраняется, когда выбран %1.</translation>
     </message>
     <message>
         <source>Better hearing in loud rooms</source>
@@ -983,6 +991,10 @@ they're spelled right in every dictation.</source>
     <message>
         <source>Check your %1 API key in Settings → Advanced — saved to History</source>
         <translation>Проверьте ключ API %1 в Настройки → Дополнительно — сохранено в Историю</translation>
+    </message>
+    <message>
+        <source>Gemini 4 Hydrogen isn't available to your key — saved to History</source>
+        <translation>Gemini 4 Hydrogen недоступен вашему ключу — запись в истории</translation>
     </message>
     <message>
         <source>%1: that model isn't available to your key — check Settings → Advanced. Saved to History</source>
@@ -1777,16 +1789,16 @@ they're spelled right in every dictation.</source>
         <translation>Аудио</translation>
     </message>
     <message>
-        <source>Gemini: Google. MAI: OpenRouter / Azure.</source>
-        <translation>Gemini: Google. MAI: OpenRouter / Azure.</translation>
+        <source>Gemini and Hydrogen: Google. MAI: OpenRouter / Azure. Scribe v3: ElevenLabs.</source>
+        <translation>Gemini и Hydrogen — Google. MAI — OpenRouter / Azure. Scribe v3 — ElevenLabs.</translation>
+    </message>
+    <message>
+        <source>Google cleanup sends the text and recording to Google when enabled for Gemini or ElevenLabs. Hydrogen edits directly from audio. MAI cleanup runs with transcription.</source>
+        <translation>Очистка Google отправляет текст и запись в Google, если включена для Gemini или ElevenLabs. Hydrogen сразу редактирует по аудио. Очистка MAI работает при распознавании.</translation>
     </message>
     <message>
         <source>Transcript text</source>
         <translation>Текст распознавания</translation>
-    </message>
-    <message>
-        <source>Gemini cleanup sends text to Google when enabled. MAI cleanup runs with transcription.</source>
-        <translation>Очистка Gemini, если включена, отправляет текст в Google. Очистка MAI выполняется вместе с распознаванием.</translation>
     </message>
     <message>
         <source>Dictionary terms</source>
