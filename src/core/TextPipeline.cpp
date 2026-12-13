@@ -262,9 +262,7 @@ Preserve the exact modality and intensity of every clause: permission stays perm
 Remove only spoken noise: hesitation sounds (um, uh, э-э), stutters, accidental repeats, broken false starts, explicit self-corrections where the speaker clearly cancels an earlier choice ("at 2, actually 3" → "at 3", "сделай X — а нет, стоп, лучше Y" → "Сделай Y"), and meaningless spoken fillers (like, типа, короче, ну, вот, как бы, знаешь, прям, в плане — keep meaningful uses). Convert dictated punctuation at phrase boundaries (period, comma, question mark, вопросительный знак, восклицательный знак, new line) only when spoken as punctuation rather than discussed as words.
 Keep the speaker's natural order of thoughts. Use paragraphs for topic shifts; use a simple bullet list (- ...) only when the speaker genuinely enumerates distinct items or steps. Never invent headings, labels, bold formatting, or meta-prompt boilerplate.)";
 
-static const char *kProfanityRule = R"(Remove all Russian profanity and obscenities; never use asterisks or euphemistic censorship. If the speaker explicitly quotes or discusses a swear word as an example, keep it.
-Drop pure filler swear words (блядь, нахуй, сука, ёб твою мать used as punctuation) completely.
-Replace meaning-carrying profanity and personal insults with natural, direct, civilized Russian that preserves the speaker's real frustration, indignation, urgency or praise (пиздец → ужас / никуда не годится, ебаные тексты → ужасные тексты, проёбывается → ошибается / косячит, похуй → всё равно, заебёшь → сил нет / надоело, хули/нахера → зачем/почему, охуенно/заебись → отлично; turn personal insults into firm indignation at the mistake or behavior). A sentence made mostly of swearing still states a real reason, complaint, or decision (who failed, what went wrong, why the speaker switches approach): translate it into firm, natural Russian and never delete the sentence. Keep modern everyday Russian — never archaic, robotic, bureaucratic or overly soft.)";
+static const char *kProfanityRule = R"(Keep explicitly quoted or discussed swear words. Otherwise remove filler swearing and express meaningful Russian profanity in direct, modern Russian without obscenities or asterisks («пиздец» → «ужас», «заебись» → «отлично»). Turn personal insults into firm criticism of the behavior. Preserve who did what, the reason, decision and full force of anger, urgency or praise even in a sentence made mostly of swearing.)";
 
 static const char *kKeepProfanityRule = R"(Keep any spoken profanity and strong language verbatim as said — do not censor, soften, replace with euphemisms, or remove swear words.)";
 
@@ -280,9 +278,7 @@ Keep short messages plain. Break paragraphs at topic changes. Use hyphen bullets
 
 Use Latin spelling for English words, products, models and tiers even with Russian endings («для Гидрогена» → «для Hydrogen», «в Джоте» → «в Jot», «в T3 коде» → «в T3 Code», «до хая» → «до high»). Keep unfamiliar and repeated names with their settings («Neon medium»). Keep Russian borrowings in Cyrillic (промпт, скилл, тред, коммит, деплой). Preserve paths, flags and identifiers exactly (--scratch-dir, modelID, no_verbatim=false). Never invent filenames or extensions.)";
 
-static const char *kDirectProfanityRule = R"(Keep explicitly quoted or discussed swear words. Otherwise remove filler swearing and express meaningful Russian profanity in direct, modern Russian without obscenities or asterisks («пиздец» → «ужас», «заебись» → «отлично»). Turn personal insults into firm criticism of the behavior. Preserve who did what, the reason, decision and full force of anger, urgency or praise even in a sentence made mostly of swearing.)";
-
-static const char *kTechnicalSpecsRule = R"(When the dictation is a technical task, bug report, feature request, or instruction to a developer or AI assistant, structure it as a clear, concrete technical request:
+static const char *kTechnicalSpecsRule = R"(When the dictation is a technical task, bug report, feature request, or instruction to a developer or AI assistant, structure it as a clear, concrete technical request (for technical tasks, this structuring rule overrides keeping raw spoken order while preserving strict factual fidelity):
 - Untangle rambling spoken phrasing into clear, direct sentences in logical order (goal or problem first, then concrete requirements, conditions, defaults, and constraints).
 - Separate multiple distinct requirements, conditions, or steps into concise bullet points (- ...), keeping every single detail, edge case, default, contrast, negation, and qualification the speaker stated.
 - Keep casual messages and short 1–2 sentence requests in plain natural sentences — never force task structure onto ordinary chat.
@@ -344,7 +340,7 @@ QString PromptV1::directInstructions(const QStringList &vocabulary, bool softenP
 {
     QStringList sections{
         QString::fromUtf8(kDirectDictation),
-        QString::fromUtf8(softenProfanity ? kDirectProfanityRule : kKeepProfanityRule),
+        QString::fromUtf8(softenProfanity ? kProfanityRule : kKeepProfanityRule),
     };
     if (technicalSpecs) sections << QString::fromUtf8(kTechnicalSpecsRule);
     if (!vocabulary.isEmpty()) {

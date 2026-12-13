@@ -439,7 +439,7 @@ QString DictationController::copyFor(DictationFailure failure, std::optional<Tra
         return QCoreApplication::translate("Jot", "Gemini quota or credits exhausted — check Google AI Studio. Saved to History");
     case DictationFailure::Timeout:
         return QCoreApplication::translate("Jot", "%1 didn't answer in %2 s — saved to History, use Retry there")
-            .arg(name).arg(int(Settings::instance().transcriptionTimeoutSeconds()));
+            .arg(name).arg(int(std::lround(DictationCoordinator::transcriptionBudget(0.0, provider))));
     case DictationFailure::Validation: return QCoreApplication::translate("Jot", "%1 couldn't transcribe — saved to History").arg(name);
     case DictationFailure::SafetyBlocked: return QCoreApplication::translate("Jot", "%1 declined this one — saved to History").arg(name);
     case DictationFailure::NoAudio: return QCoreApplication::translate("Jot", "Mic didn't start in time — try again");

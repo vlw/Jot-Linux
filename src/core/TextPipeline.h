@@ -4,6 +4,7 @@
 // signal logic, ported line for line.
 #pragma once
 
+#include "Types.h"
 #include <QList>
 #include <QPair>
 #include <QString>
@@ -72,6 +73,15 @@ inline double cleanupDeadline(std::optional<double> audioDuration)
 {
     if (!audioDuration || *audioDuration <= 30.0) return baseCleanupDeadline;
     return std::min(30.0, baseCleanupDeadline + (*audioDuration - 30.0) / 10.0);
+}
+/// Coordinator wall-clock wait budget. Direct Hydrogen runs audio transcription and
+/// reasoning in one call, so it needs at least the audio-aware cleanup headroom (12–30 s).
+inline double waitBudget(double baseSeconds, double audioSeconds, TranscriptionProvider provider)
+{
+    const double base = baseSeconds + std::max(0.0, audioSeconds - 30.0) / 10.0;
+    if (provider == TranscriptionProvider::Hydrogen)
+        return std::max(base, cleanupDeadline(audioSeconds));
+    return base;
 }
 }
 

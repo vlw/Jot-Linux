@@ -364,15 +364,15 @@ private slots:
         QCOMPARE(withCleanup.mode(), TranscriptionMode::Verbatim);
 
         const QString profanityOnly = PromptV1::cleanupInstructions({}, false, true, false);
-        QVERIFY(profanityOnly.contains(QStringLiteral("Remove all Russian profanity")));
+        QVERIFY(profanityOnly.contains(QStringLiteral("remove filler swearing")));
         QVERIFY(!profanityOnly.contains(QStringLiteral("Strict factual fidelity")));
 
         const QString techOnly = PromptV1::cleanupInstructions({}, false, false, true);
-        QVERIFY(!techOnly.contains(QStringLiteral("Remove all Russian profanity")));
+        QVERIFY(!techOnly.contains(QStringLiteral("remove filler swearing")));
         QVERIFY(techOnly.contains(QStringLiteral("Strict factual fidelity")));
 
         const QString neither = PromptV1::cleanupInstructions({}, false, false, false);
-        QVERIFY(!neither.contains(QStringLiteral("Remove all Russian profanity")));
+        QVERIFY(!neither.contains(QStringLiteral("remove filler swearing")));
         QVERIFY(!neither.contains(QStringLiteral("Strict factual fidelity")));
     }
 
@@ -472,6 +472,12 @@ private slots:
 
         const QString cleanupKeep = PromptV1::cleanupInstructions({}, false, false, false);
         QVERIFY(cleanupKeep.contains(QStringLiteral("Keep any spoken profanity")));
+
+        // Direct Hydrogen gets at least cleanupDeadline headroom (12-30 s), while honoring larger settings.
+        QCOMPARE(TimeoutPolicy::waitBudget(8.0, 20.0, TranscriptionProvider::Gemini), 8.0);
+        QCOMPARE(TimeoutPolicy::waitBudget(8.0, 20.0, TranscriptionProvider::Hydrogen), 12.0);
+        QCOMPARE(TimeoutPolicy::waitBudget(8.0, 60.0, TranscriptionProvider::Hydrogen), 15.0);
+        QCOMPARE(TimeoutPolicy::waitBudget(20.0, 20.0, TranscriptionProvider::Hydrogen), 20.0);
     }
 };
 

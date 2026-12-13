@@ -56,8 +56,9 @@ public:
     static constexpr int releaseTailMs = 300;
     /// Delay after posting a paste chord before the next queued dictation overwrites the clipboard.
     static constexpr int pasteCooldownMs = 200;
-    /// Budget for one transcription: the setting, plus 1 s per 10 s of audio beyond 30 s.
-    static double transcriptionBudget(double audioSeconds);
+    /// Budget for one transcription: the setting, plus 1 s per 10 s of audio beyond 30 s
+    /// (with audio-aware cleanup headroom for direct Hydrogen).
+    static double transcriptionBudget(double audioSeconds, TranscriptionProvider provider = TranscriptionProvider::Gemini);
     static constexpr double blipHoldThreshold = 0.8;
     static constexpr double emptyTranscriptSNRThreshold = 8;
     static constexpr double discardSNRThreshold = 6;

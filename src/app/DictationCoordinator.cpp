@@ -436,14 +436,15 @@ void DictationCoordinator::completeFinalize(const QUuid &sessionID, const AudioC
     }
     apply(DictationEvent::of(EK::AudioFinalized));
     m_order.append(sessionID);
+    const DictationContext context = session.context;
+    const TranscriptionProvider provider = context.options ? context.options->provider : TranscriptionProvider::Gemini;
     m_budgetSession = sessionID;
-    m_budget.start(int(transcriptionBudget(result.durationSeconds) * 1000));
+    m_budget.start(int(transcriptionBudget(result.durationSeconds, provider) * 1000));
 
     const qint64 startedAtMs = QDateTime::currentMSecsSinceEpoch();
     CancelToken token = makeToken();
     m_inFlight = token;
     const QString audioPath = FileLayout::audioFile(session.folder);
-    const DictationContext context = session.context;
     const double duration = result.durationSeconds;
 
     auto upload = [this, sessionID, token, audioPath, context, duration, startedAtMs](bool emptyIsFinal) {
@@ -488,9 +489,9 @@ void DictationCoordinator::completeFinalize(const QUuid &sessionID, const AudioC
     upload(false);
 }
 
-double DictationCoordinator::transcriptionBudget(double audioSeconds)
+double DictationCoordinator::transcriptionBudget(double audioSeconds, TranscriptionProvider provider)
 {
-    return Settings::instance().transcriptionTimeoutSeconds() + std::max(0.0, audioSeconds - 30.0) / 10.0;
+    return TimeoutPolicy::waitBudget(Settings::instance().transcriptionTimeoutSeconds(), audioSeconds, provider);
 }
 
 void DictationCoordinator::completeTranscription(const QUuid &sessionID, const TranscriptionResult &outcome, qint64 startedAtMs)
