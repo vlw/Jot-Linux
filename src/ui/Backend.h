@@ -21,6 +21,7 @@ class Backend : public QObject {
     Q_OBJECT
     Q_PROPERTY(int rev READ rev NOTIFY revChanged)
     Q_PROPERTY(int historyRev READ historyRev NOTIFY historyRevChanged)
+    Q_PROPERTY(int retryRev READ retryRev NOTIFY retryRevChanged)
     Q_PROPERTY(int dictRev READ dictRev NOTIFY dictRevChanged)
     Q_PROPERTY(QString version READ version CONSTANT)
     Q_PROPERTY(bool darkMode READ darkMode NOTIFY darkModeChanged)
@@ -32,6 +33,7 @@ public:
 
     int rev() const { return m_rev; }
     int historyRev() const { return m_historyRev; }
+    int retryRev() const { return m_retryRev; }
     int dictRev() const { return m_dictRev; }
     QString version() const;
     bool darkMode() const;
@@ -135,6 +137,7 @@ public:
 signals:
     void revChanged();
     void historyRevChanged();
+    void retryRevChanged();
     void dictRevChanged();
     void darkModeChanged();
     void micTestLevelChanged();
@@ -174,6 +177,7 @@ private:
     QString m_playingId;
     int m_rev = 0;
     int m_historyRev = 0;
+    int m_retryRev = 0;
     int m_dictRev = 0;
 };
 

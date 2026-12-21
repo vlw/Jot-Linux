@@ -60,7 +60,7 @@ private:
 };
 
 namespace RetentionPolicy {
-void purgeExpiredAudio(int audioRetentionDays);
+int purgeExpiredAudio(int audioRetentionDays);
 /// Deletes whole History entries (text, audio, folder) older than `hours`.
 /// Everything expires, stuck or queued entries included; only active/in-flight sessions are spared.
 int purgeExpiredTranscripts(HistoryStore *store, int hours, const QStringList &activeFolders);

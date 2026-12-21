@@ -26,21 +26,19 @@ ApplicationWindow {
         { key: "advanced", title: qsTr("Advanced"), glyph: "tools", tile: theme.tileIndigo, group: "settings" },
         { key: "about", title: qsTr("About"), glyph: "help-about", tile: theme.tilePink, group: "settings" },
     ]
+    // Static key→file list so theme/language changes never reset cached panes.
+    readonly property var paneEntries: [
+        { key: "history", source: "HistoryPane.qml" },
+        { key: "dictionary", source: "DictionaryPane.qml" },
+        { key: "general", source: "GeneralPane.qml" },
+        { key: "dictation", source: "DictationPane.qml" },
+        { key: "privacy", source: "PrivacyPane.qml" },
+        { key: "advanced", source: "AdvancedPane.qml" },
+        { key: "about", source: "AboutPane.qml" },
+    ]
     function currentTitle() {
         for (var i = 0; i < sections.length; ++i) if (sections[i].key === section) return sections[i].title
         return "Jot"
-    }
-    function paneSource(key) {
-        switch (key) {
-        case "history": return "HistoryPane.qml"
-        case "dictionary": return "DictionaryPane.qml"
-        case "general": return "GeneralPane.qml"
-        case "dictation": return "DictationPane.qml"
-        case "privacy": return "PrivacyPane.qml"
-        case "advanced": return "AdvancedPane.qml"
-        case "about": return "AboutPane.qml"
-        }
-        return "GeneralPane.qml"
     }
 
     Connections {
@@ -98,14 +96,14 @@ ApplicationWindow {
             Layout.fillWidth: true
             Layout.fillHeight: true
             Repeater {
-                model: win.sections
+                model: win.paneEntries
                 delegate: Loader {
                     anchors.fill: parent
                     property bool visited: false
                     readonly property bool isCurrent: win.section === modelData.key
                     active: visited || isCurrent
                     visible: isCurrent && win.visible
-                    source: win.paneSource(modelData.key)
+                    source: modelData.source
                     onIsCurrentChanged: if (isCurrent) visited = true
                     Component.onCompleted: if (isCurrent) visited = true
                     onLoaded: item.theme = theme

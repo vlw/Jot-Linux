@@ -13,7 +13,13 @@ PaneScroll {
     property bool elChecking: false
 
     Component.onCompleted: if (visible) jot.refreshBalances(false)
-    onVisibleChanged: if (visible) jot.refreshBalances(false)
+    onVisibleChanged: {
+        if (!visible) return
+        jot.refreshBalances(false)
+        endpoint.text = jot.setting("endpointOverride") || ""
+        transcribeModel.text = jot.setting("transcribeModelOverride") || ""
+        cleanupModel.text = jot.setting("cleanupModelOverride") || ""
+    }
 
     Connections {
         target: jot
@@ -293,6 +299,7 @@ PaneScroll {
             theme: pane.theme
             label: qsTr("Transcription model")
             JField {
+                id: transcribeModel
                 theme: pane.theme; code: true; implicitWidth: 340
                 placeholder: "gemini-3.5-transcribe"
                 text: jot.setting("transcribeModelOverride") || ""
@@ -303,6 +310,7 @@ PaneScroll {
             theme: pane.theme
             label: qsTr("Formatting model")
             JField {
+                id: cleanupModel
                 theme: pane.theme; code: true; implicitWidth: 340
                 placeholder: "gemini-3.8-flash"
                 text: jot.setting("cleanupModelOverride") || ""

@@ -276,9 +276,9 @@ int RetentionPolicy::purgeExpiredTranscripts(HistoryStore *store, int hours, con
     return removed;
 }
 
-void RetentionPolicy::purgeExpiredAudio(int days)
+int RetentionPolicy::purgeExpiredAudio(int days)
 {
-    if (days == 0) return;
+    if (days == 0) return 0;
     const QDateTime now = QDateTime::currentDateTime();
     const QDateTime cutoff = days < 0 ? now.addSecs(60) : now.addSecs(-qint64(days) * 86400);
     const QDir root(FileLayout::recordingsRoot());
@@ -292,6 +292,7 @@ void RetentionPolicy::purgeExpiredAudio(int days)
             if (QFile::exists(f) && QFile::remove(f)) ++purged;
     }
     if (purged) qCInfo(lcRetry) << "RetentionPolicy: purged" << purged << "audio file(s) older than" << days << "d";
+    return purged;
 }
 
 } // namespace jot

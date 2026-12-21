@@ -57,7 +57,7 @@ Backend::Backend(DictationController *controller, QObject *parent)
     debounce->setInterval(0);
     connect(debounce, &QTimer::timeout, this, [this] { ++m_historyRev; emit historyRevChanged(); });
     connect(controller->history(), &HistoryStore::changed, debounce, qOverload<>(&QTimer::start));
-    connect(controller->retryQueue(), &RetryQueue::retryingChanged, debounce, qOverload<>(&QTimer::start));
+    connect(controller->retryQueue(), &RetryQueue::retryingChanged, this, [this] { ++m_retryRev; emit retryRevChanged(); });
     connect(&DictionaryStore::instance(), &DictionaryStore::changed, this, [this] { ++m_dictRev; emit dictRevChanged(); });
     connect(QGuiApplication::styleHints(), &QStyleHints::colorSchemeChanged, this, &Backend::darkModeChanged);
     connect(&HotkeyEngine::instance(), &HotkeyEngine::keyCaptured, this, [this](int code) {

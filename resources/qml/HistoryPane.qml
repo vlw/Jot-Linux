@@ -8,6 +8,8 @@ Item {
     property var theme
     property string query: ""
     property int hr: jot.historyRev
+    property int rr: jot.retryRev
+    onVisibleChanged: if (!visible) { menu.close(); discardAll.close(); detail.close() }
     property var records: (hr, jot.historyRecords(query))
     property var attention: (hr, jot.attentionRecords(query))
     property var stats: (hr, jot.historyStats())
@@ -187,7 +189,7 @@ Item {
                             }
                             JButton {
                                 theme: pane.theme; small: true
-                                readonly property bool busy: (pane.hr, jot.isRetrying(modelData.id))
+                                readonly property bool busy: (pane.rr, jot.isRetrying(modelData.id))
                                 text: busy ? qsTr("Retrying…") : qsTr("Retry")
                                 enabled: !busy
                                 visible: modelData.audioExists || (modelData.raw !== undefined && modelData.raw !== null)
@@ -275,7 +277,6 @@ Item {
 
     Menu {
         id: menu
-        popupType: Popup.Item
         property var record
         MenuItem { text: qsTr("Copy"); onTriggered: jot.copyText(menu.record.text) }
         MenuItem { text: qsTr("Retry Transcription"); onTriggered: jot.retryRecord(menu.record.id) }
@@ -371,7 +372,7 @@ Item {
                 }
                 JButton {
                     theme: pane.theme
-                    readonly property bool busy: (pane.hr, jot.isRetrying(detail.record.id || ""))
+                    readonly property bool busy: (pane.rr, jot.isRetrying(detail.record.id || ""))
                     text: busy ? qsTr("Retrying…") : qsTr("Retry Transcription")
                     enabled: !busy
                     onClicked: jot.retryRecord(detail.record.id)

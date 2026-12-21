@@ -87,9 +87,6 @@ int main(int argc, char *argv[])
     QCoreApplication::addLibraryPath(QStringLiteral(JOT_PLUGIN_DIR));
     if (qEnvironmentVariableIsEmpty("QT_QPA_PLATFORM") && !qEnvironmentVariableIsEmpty("WAYLAND_DISPLAY"))
         qputenv("QT_QPA_PLATFORM", "wayland");
-    // Avoid NVIDIA + Qt 6 Wayland threaded-render-loop eglSwapBuffers stalls across MainWindow and PillHUD.
-    if (qEnvironmentVariableIsEmpty("QSG_RENDER_LOOP") && !qEnvironmentVariableIsEmpty("WAYLAND_DISPLAY"))
-        qputenv("QSG_RENDER_LOOP", "basic");
     QQuickStyle::setStyle("Basic");
     QQuickWindow::setDefaultAlphaBuffer(true);
     // FreeType-hinted text like the rest of Plasma; Qt Quick's default distance-field

@@ -594,9 +594,10 @@ void DictationController::retryFromHistory(const DictationRecord &record)
 
 void DictationController::purgeRetention()
 {
-    RetentionPolicy::purgeExpiredAudio(Settings::instance().audioRetentionDays());
+    const int purgedAudio = RetentionPolicy::purgeExpiredAudio(Settings::instance().audioRetentionDays());
     RetentionPolicy::purgeExpiredTranscripts(m_history, Settings::instance().transcriptRetentionHours(),
                                              m_coordinator->activeSessionFolders());
+    if (purgedAudio > 0) emit m_history->changed();
 }
 
 void DictationController::onPrepareForSleep(bool sleeping)

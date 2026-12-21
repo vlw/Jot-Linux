@@ -44,6 +44,7 @@ public:
 
     // wayland callbacks (invoked on init or m_thread)
     void onGlobal(wl_registry *registry, uint32_t name, const char *interface, uint32_t version);
+    void onDeviceFinished(ext_data_control_device_v1 *device);
     void onSourceSend(ext_data_control_source_v1 *source, const char *mime, int fd);
     void onSourceCancelled(ext_data_control_source_v1 *source);
 

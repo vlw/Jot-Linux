@@ -6,6 +6,7 @@ import QtQuick.Layouts
 PaneScroll {
     id: pane
     property int r: jot.rev
+    onVisibleChanged: if (!visible) confirm.close()
 
     JSection {
         theme: pane.theme

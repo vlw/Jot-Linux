@@ -40,7 +40,6 @@ ComboBox {
         size: 16
         color: root.theme.inkVariant
     }
-    popup.popupType: Popup.Item
     popup.background: Rectangle {
         radius: 8
         color: root.theme.surface

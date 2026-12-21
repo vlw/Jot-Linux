@@ -46,7 +46,10 @@ void deviceDataOffer(void *, ext_data_control_device_v1 *, ext_data_control_offe
     ext_data_control_offer_v1_destroy(offer);
 }
 void deviceSelection(void *, ext_data_control_device_v1 *, ext_data_control_offer_v1 *) {}
-void deviceFinished(void *, ext_data_control_device_v1 *device) { ext_data_control_device_v1_destroy(device); }
+void deviceFinished(void *data, ext_data_control_device_v1 *device)
+{
+    static_cast<WaylandIntegration *>(data)->onDeviceFinished(device);
+}
 void devicePrimary(void *, ext_data_control_device_v1 *, ext_data_control_offer_v1 *) {}
 const ext_data_control_device_v1_listener kDeviceListener = {deviceDataOffer, deviceSelection, deviceFinished, devicePrimary};
 
@@ -85,7 +88,7 @@ bool WaylandIntegration::init()
         org_kde_kwin_fake_input_authenticate(m_fakeInput, "Jot", "Insert dictated text at the cursor");
     }
     wl_display_roundtrip(m_display);
-    m_hasClipboardControl.store(m_dataControl && m_seat);
+    m_hasClipboardControl.store(m_device != nullptr);
     m_hasFakeInput.store(m_fakeInput != nullptr);
     qCInfo(lcWayland) << "clipboard control:" << hasClipboardControl() << "fake input:" << hasFakeInput();
 
@@ -175,6 +178,15 @@ void WaylandIntegration::onGlobal(wl_registry *registry, uint32_t name, const ch
         m_fakeInput = static_cast<org_kde_kwin_fake_input *>(
             wl_registry_bind(registry, name, &org_kde_kwin_fake_input_interface, std::min<uint32_t>(version, 5)));
     }
+}
+
+void WaylandIntegration::onDeviceFinished(ext_data_control_device_v1 *device)
+{
+    if (device == m_device) {
+        m_device = nullptr;
+        m_hasClipboardControl.store(false);
+    }
+    ext_data_control_device_v1_destroy(device);
 }
 
 void WaylandIntegration::onSourceSend(ext_data_control_source_v1 *source, const char *, int fd)
