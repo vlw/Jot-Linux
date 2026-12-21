@@ -42,12 +42,25 @@ MicrophoneManager::MicrophoneManager()
             qCInfo(lcAudio) << "selected microphone" << (available ? "connected" : "disconnected");
         }
         emit availabilityChanged();
+        if (m_systemVolumeRequested) refreshSystemVolume();
     });
     refreshGain();
     connect(&Settings::instance(), &Settings::changed, this, [this](const QString &key) {
-        if (key.startsWith("microphone")) emit availabilityChanged();
+        if (key.startsWith("microphone")) {
+            emit availabilityChanged();
+            if (m_systemVolumeRequested) refreshSystemVolume();
+        }
         if (key == "micGainDb") refreshGain();
     });
+}
+
+MicrophoneManager::~MicrophoneManager()
+{
+    if (m_volumeProbe) {
+        m_volumeProbe->disconnect(this);
+        m_volumeProbe->kill();
+        m_volumeProbe->waitForFinished(200);
+    }
 }
 
 QList<QAudioDevice> MicrophoneManager::inputs() const
@@ -185,31 +198,72 @@ static QString pulseSourceName()
     return dev ? QString::fromUtf8(dev->id()) : QString();
 }
 
-static QString runPactl(const QStringList &args)
-{
-    QProcess p;
-    QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
-    env.insert("LC_ALL", "C");
-    p.setProcessEnvironment(env);
-    p.start("pactl", args);
-    if (!p.waitForFinished(1500)) { p.kill(); return {}; }
-    return p.exitCode() == 0 ? QString::fromUtf8(p.readAllStandardOutput()) : QString();
-}
-
 int MicrophoneManager::systemVolume() const
 {
+    return m_cachedSystemVolume;
+}
+
+void MicrophoneManager::refreshSystemVolume()
+{
+    m_systemVolumeRequested = true;
     const QString source = pulseSourceName();
-    if (source.isEmpty()) return -1;
-    static const QRegularExpression re("(\\d+)%");
-    const auto m = re.match(runPactl({"get-source-volume", source}));
-    return m.hasMatch() ? m.captured(1).toInt() : -1;
+    if (source.isEmpty()) {
+        if (m_cachedSystemVolume != -1) {
+            m_cachedSystemVolume = -1;
+            emit availabilityChanged();
+        }
+        return;
+    }
+    if (m_volumeProbe) {
+        if (m_volumeProbeSource == source) return;
+        m_volumeProbe->disconnect(this);
+        m_volumeProbe->kill();
+        m_volumeProbe->deleteLater();
+        m_volumeProbe = nullptr;
+    }
+    auto *p = new QProcess(this);
+    m_volumeProbe = p;
+    m_volumeProbeSource = source;
+    QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
+    env.insert("LC_ALL", "C");
+    p->setProcessEnvironment(env);
+    connect(p, &QProcess::finished, this, [this, p, source](int exitCode, QProcess::ExitStatus status) {
+        const QString out = (status == QProcess::NormalExit && exitCode == 0)
+            ? QString::fromUtf8(p->readAllStandardOutput()) : QString();
+        if (m_volumeProbe == p) {
+            m_volumeProbe = nullptr;
+            m_volumeProbeSource.clear();
+        }
+        p->deleteLater();
+        if (source != pulseSourceName()) return;
+        static const QRegularExpression re("(\\d+)%");
+        const auto m = re.match(out);
+        const int val = m.hasMatch() ? m.captured(1).toInt() : -1;
+        if (val != m_cachedSystemVolume) {
+            m_cachedSystemVolume = val;
+            emit availabilityChanged();
+        }
+    });
+    connect(p, &QProcess::errorOccurred, this, [this, p](QProcess::ProcessError) {
+        if (m_volumeProbe == p) {
+            m_volumeProbe = nullptr;
+            m_volumeProbeSource.clear();
+        }
+        p->deleteLater();
+    });
+    QTimer::singleShot(1500, p, [p] {
+        if (p->state() != QProcess::NotRunning) p->kill();
+    });
+    p->start("pactl", {"get-source-volume", source});
 }
 
 bool MicrophoneManager::setSystemVolume(int percent)
 {
     const QString source = pulseSourceName();
     if (source.isEmpty()) return false;
-    QProcess::startDetached("pactl", {"set-source-volume", source, QString::number(std::clamp(percent, 0, 150)) + "%"});
+    const int clamped = std::clamp(percent, 0, 150);
+    m_cachedSystemVolume = clamped;
+    QProcess::startDetached("pactl", {"set-source-volume", source, QString::number(clamped) + "%"});
     return true;
 }
 

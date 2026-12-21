@@ -6,6 +6,15 @@ PaneScroll {
     id: pane
     property string capturingTarget: ""
     property bool testing: false
+    Component.onCompleted: if (visible) jot.refreshMicSystemVolume()
+    onVisibleChanged: {
+        if (visible) {
+            jot.refreshMicSystemVolume()
+        } else {
+            if (capturingTarget !== "") { jot.cancelHotkeyCapture(); capturingTarget = "" }
+            if (testing) { jot.stopMicTest(); testing = false }
+        }
+    }
     Component.onDestruction: {
         if (capturingTarget !== "") jot.cancelHotkeyCapture()
         if (testing) jot.stopMicTest()

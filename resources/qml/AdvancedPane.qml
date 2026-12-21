@@ -12,7 +12,8 @@ PaneScroll {
     property string elMessage: ""
     property bool elChecking: false
 
-    Component.onCompleted: jot.refreshBalances(false)
+    Component.onCompleted: if (visible) jot.refreshBalances(false)
+    onVisibleChanged: if (visible) jot.refreshBalances(false)
 
     Connections {
         target: jot

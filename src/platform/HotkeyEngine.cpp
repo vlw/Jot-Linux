@@ -278,7 +278,11 @@ HotkeyEngine::HotkeyEngine()
     });
 }
 
-bool HotkeyEngine::evdevAvailable() const { return EvdevKeyboards::canReadAnyKeyboard(); }
+bool HotkeyEngine::evdevAvailable() const
+{
+    if (m_backend == Backend::Evdev && m_evdev && m_evdev->keyboardCount() > 0) return true;
+    return EvdevKeyboards::canReadAnyKeyboard();
+}
 
 void HotkeyEngine::applySettings()
 {

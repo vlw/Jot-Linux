@@ -30,6 +30,18 @@ ApplicationWindow {
         for (var i = 0; i < sections.length; ++i) if (sections[i].key === section) return sections[i].title
         return "Jot"
     }
+    function paneSource(key) {
+        switch (key) {
+        case "history": return "HistoryPane.qml"
+        case "dictionary": return "DictionaryPane.qml"
+        case "general": return "GeneralPane.qml"
+        case "dictation": return "DictationPane.qml"
+        case "privacy": return "PrivacyPane.qml"
+        case "advanced": return "AdvancedPane.qml"
+        case "about": return "AboutPane.qml"
+        }
+        return "GeneralPane.qml"
+    }
 
     Connections {
         target: jot
@@ -81,23 +93,24 @@ ApplicationWindow {
         }
         Rectangle { Layout.preferredWidth: 1; Layout.fillHeight: true; color: theme.outlineVariant; opacity: 0.6 }
 
-        // ---- detail
-        Loader {
+        // ---- detail (lazy-load each pane once and keep it alive so tab switches stay instant)
+        Item {
             Layout.fillWidth: true
             Layout.fillHeight: true
-            source: {
-                switch (win.section) {
-                case "history": return "HistoryPane.qml"
-                case "dictionary": return "DictionaryPane.qml"
-                case "general": return "GeneralPane.qml"
-                case "dictation": return "DictationPane.qml"
-                case "privacy": return "PrivacyPane.qml"
-                case "advanced": return "AdvancedPane.qml"
-                case "about": return "AboutPane.qml"
+            Repeater {
+                model: win.sections
+                delegate: Loader {
+                    anchors.fill: parent
+                    property bool visited: false
+                    readonly property bool isCurrent: win.section === modelData.key
+                    active: visited || isCurrent
+                    visible: isCurrent && win.visible
+                    source: win.paneSource(modelData.key)
+                    onIsCurrentChanged: if (isCurrent) visited = true
+                    Component.onCompleted: if (isCurrent) visited = true
+                    onLoaded: item.theme = theme
                 }
-                return "GeneralPane.qml"
             }
-            onLoaded: item.theme = theme
         }
     }
 

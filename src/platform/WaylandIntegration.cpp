@@ -94,11 +94,9 @@ bool WaylandIntegration::init()
 void WaylandIntegration::dispatch()
 {
     if (!m_display || !m_queue) return;
-    // Pull any events Qt's thread has not read yet without blocking.
-    if (wl_display_prepare_read_queue(m_display, m_queue) == 0) {
-        wl_display_flush(m_display);
-        wl_display_cancel_read(m_display);
-    }
+    // Qt's WaylandEventThread already reads the socket and routes our proxy's events
+    // into m_queue. Never call wl_display_prepare_read_queue from the GUI thread, as
+    // bumping reader_count 40x/s contends with Qt's reader thread and EGL swap waits.
     wl_display_dispatch_queue_pending(m_display, m_queue);
 }
 
@@ -122,10 +120,15 @@ void WaylandIntegration::onGlobal(wl_registry *registry, uint32_t name, const ch
 
 void WaylandIntegration::onSourceSend(ext_data_control_source_v1 *source, const char *, int fd)
 {
-    if (source == m_source) {
-        const char *p = m_clipboardBytes.constData();
-        qsizetype left = m_clipboardBytes.size();
-        // Bounded write: a reader that stalls must never hang Jot's main thread.
+    if (source != m_source || m_clipboardBytes.isEmpty()) {
+        ::close(fd);
+        return;
+    }
+    // Write on a short worker thread so a stalled clipboard reader can never freeze the GUI thread.
+    const QByteArray bytes = m_clipboardBytes;
+    QThread *writer = QThread::create([bytes, fd] {
+        const char *p = bytes.constData();
+        qsizetype left = bytes.size();
         fcntl(fd, F_SETFL, fcntl(fd, F_GETFL) | O_NONBLOCK);
         int waitedMs = 0;
         while (left > 0 && waitedMs < 1000) {
@@ -137,8 +140,10 @@ void WaylandIntegration::onSourceSend(ext_data_control_source_v1 *source, const 
             ::poll(&pfd, 1, 50);
             waitedMs += 50;
         }
-    }
-    ::close(fd);
+        ::close(fd);
+    });
+    connect(writer, &QThread::finished, writer, &QObject::deleteLater);
+    writer->start();
 }
 
 void WaylandIntegration::onSourceCancelled(ext_data_control_source_v1 *source)

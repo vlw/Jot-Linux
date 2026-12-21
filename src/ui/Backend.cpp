@@ -348,6 +348,7 @@ QString Backend::selectedMicrophoneName() const { return MicrophoneManager::inst
 bool Backend::microphoneAvailable() const { return MicrophoneManager::instance().recordingDevice().has_value(); }
 
 int Backend::micSystemVolume() const { return MicrophoneManager::instance().systemVolume(); }
+void Backend::refreshMicSystemVolume() { MicrophoneManager::instance().refreshSystemVolume(); }
 void Backend::setMicSystemVolume(int percent) { MicrophoneManager::instance().setSystemVolume(percent); }
 
 void Backend::startMicTest()

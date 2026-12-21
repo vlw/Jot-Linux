@@ -6,6 +6,7 @@
 #include <QByteArray>
 #include <QFile>
 #include <QObject>
+#include <QPointer>
 #include <QThread>
 #include <functional>
 #include <memory>
@@ -14,6 +15,7 @@
 class QAudioSource;
 class QIODevice;
 class QMediaDevices;
+class QProcess;
 class QTimer;
 
 namespace jot {
@@ -53,6 +55,7 @@ public:
     void ensureInitialSelection();
     /// System (PipeWire/Pulse) input volume of the recording device, in percent; -1 if unknown.
     int systemVolume() const;
+    void refreshSystemVolume();
     bool setSystemVolume(int percent);
 
 signals:
@@ -60,8 +63,13 @@ signals:
 
 private:
     MicrophoneManager();
+    ~MicrophoneManager() override;
     QMediaDevices *m_devices;
     bool m_lastAvailable = false;
+    int m_cachedSystemVolume = -1;
+    bool m_systemVolumeRequested = false;
+    QPointer<QProcess> m_volumeProbe;
+    QString m_volumeProbeSource;
 };
 
 class CaptureWorker;

@@ -81,6 +81,7 @@ public:
     Q_INVOKABLE QString selectedMicrophoneName() const;
     Q_INVOKABLE bool microphoneAvailable() const;
     Q_INVOKABLE int micSystemVolume() const;
+    Q_INVOKABLE void refreshMicSystemVolume();
     Q_INVOKABLE void setMicSystemVolume(int percent);
     Q_INVOKABLE bool micTestRunning() const { return !m_micTest.isNull(); }
     Q_INVOKABLE void startMicTest();
