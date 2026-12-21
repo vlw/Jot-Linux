@@ -9,7 +9,10 @@ Item {
     property string query: ""
     property int hr: jot.historyRev
     property int rr: jot.retryRev
-    onVisibleChanged: if (!visible) { menu.close(); discardAll.close(); detail.close() }
+    onVisibleChanged: {
+        if (visible) { list.cancelFlick(); list.contentY = list.originY }
+        else { menu.close(); discardAll.close(); detail.close() }
+    }
     property var records: (hr, jot.historyRecords(query))
     property var attention: (hr, jot.attentionRecords(query))
     property var stats: (hr, jot.historyStats())

@@ -10,6 +10,7 @@ ScrollView {
     contentWidth: availableWidth
     clip: true
     Component.onCompleted: if (contentItem && "boundsBehavior" in contentItem) contentItem.boundsBehavior = Flickable.StopAtBounds
+    onVisibleChanged: if (visible && contentItem && "contentY" in contentItem) { contentItem.cancelFlick(); contentItem.contentY = contentItem.originY }
     ColumnLayout {
         id: column
         width: root.availableWidth - 48

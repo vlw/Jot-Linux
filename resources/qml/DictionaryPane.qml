@@ -11,7 +11,10 @@ Item {
     property string query: ""
     property var entries: (dr, jot.dictionaryEntries(query))
     property string feedback: ""
-    onVisibleChanged: if (!visible) editor.close()
+    onVisibleChanged: {
+        if (visible) { list.cancelFlick(); list.contentY = list.originY }
+        else editor.close()
+    }
 
     function say(msg) { feedback = msg; feedbackTimer.restart() }
     Timer { id: feedbackTimer; interval: 3000; onTriggered: pane.feedback = "" }
