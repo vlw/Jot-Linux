@@ -1,6 +1,7 @@
 // Port of Jot (Apache-2.0, Copyright 2026 Google LLC) to Linux/Qt.
 #include "Settings.h"
 #include "SecretStore.h"
+#include "../net/GeminiClient.h"
 
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -53,13 +54,108 @@ TranscriptionProvider Settings::transcriptionProvider() const
     return TranscriptionProvider::Gemini;
 }
 
+QString Settings::normalizeThinkingEffort(const QString &effort)
+{
+    const QString e = effort.trimmed().toLower();
+    if (e == "minimal" || e == "low" || e == "medium" || e == "high" || e == "xhigh") return e;
+    return QStringLiteral("low");
+}
+
+QString Settings::directGeminiModel() const
+{
+    const QString m = value("directGeminiModel").toString().trimmed();
+    return m.isEmpty() ? QStringLiteral("gemini-4-hydrogen") : m;
+}
+
+void Settings::setDirectGeminiModel(const QString &model)
+{
+    const QString m = model.trimmed();
+    const QString resolved = m.isEmpty() ? QStringLiteral("gemini-4-hydrogen") : m;
+    set("directGeminiModel", resolved);
+    const bool thinking = directGeminiThinking();
+    const QString coerced = GeminiClient::resolveThinkingEffort(resolved, directGeminiEffort(), thinking);
+    if (coerced != "off" && coerced != directGeminiEffort())
+        set("directGeminiEffort", coerced);
+}
+
+QString Settings::directGeminiEffort() const
+{
+    return normalizeThinkingEffort(value("directGeminiEffort", QStringLiteral("low")).toString());
+}
+
+void Settings::setDirectGeminiEffort(const QString &effort)
+{
+    const QString resolved = GeminiClient::resolveThinkingEffort(
+        directGeminiModel(), normalizeThinkingEffort(effort), directGeminiThinking());
+    if (resolved != "off") set("directGeminiEffort", resolved);
+}
+
+bool Settings::directGeminiThinking() const
+{
+    const QString model = directGeminiModel();
+    for (const auto &info : cachedGeminiModels()) {
+        if (info.id == model) return info.thinking;
+    }
+    return GeminiClient::defaultSupportsThinking(model);
+}
+
+QList<GeminiModelInfo> Settings::cachedGeminiModels() const
+{
+    QList<GeminiModelInfo> out;
+    auto appendUnique = [&](const QString &id, bool thinking) {
+        const QString t = id.trimmed();
+        if (t.isEmpty()) return;
+        for (const auto &e : out) if (e.id == t) return;
+        out << GeminiModelInfo{t, thinking};
+    };
+    const QVariant raw = value("cachedGeminiModels");
+    if (raw.typeId() == QMetaType::QString) {
+        const QJsonDocument doc = QJsonDocument::fromJson(raw.toString().toUtf8());
+        if (doc.isArray()) {
+            for (const auto &v : doc.array()) {
+                const QJsonObject o = v.toObject();
+                const QString id = o.value("id").toString();
+                const bool th = o.contains("thinking")
+                    ? o.value("thinking").toBool()
+                    : GeminiClient::defaultSupportsThinking(id);
+                appendUnique(id, th);
+            }
+            return out;
+        }
+    }
+    // Backward compatibility with plain string-list caches.
+    for (const QString &m : raw.toStringList())
+        appendUnique(m, GeminiClient::defaultSupportsThinking(m));
+    return out;
+}
+
+void Settings::setCachedGeminiModels(const QList<GeminiModelInfo> &models)
+{
+    if (models.isEmpty()) {
+        remove("cachedGeminiModels");
+        return;
+    }
+    QJsonArray arr;
+    QSet<QString> seen;
+    for (const auto &m : models) {
+        const QString t = m.id.trimmed();
+        if (t.isEmpty() || seen.contains(t)) continue;
+        seen.insert(t);
+        arr << QJsonObject{{"id", t}, {"thinking", m.thinking}};
+    }
+    set("cachedGeminiModels", QString::fromUtf8(QJsonDocument(arr).toJson(QJsonDocument::Compact)));
+}
+
 TranscriptionOptions Settings::normalizedOptions(TranscriptionOptions o)
 {
-    // Direct Hydrogen dictation must not inherit a custom Gemini endpoint, transcribe override,
-    // or a second paid cleanup pass; it keeps the user's profanity and technical-specs toggles.
+    // Direct Gemini one-shot dictation always uses Google's standard endpoint and its own
+    // model + validated thinking effort, never inheriting custom endpoints or a second pass.
     if (o.provider == TranscriptionProvider::Hydrogen) {
         o.geminiConfig = GeminiConfig{};
-        o.geminiConfig.transcribeModel = QStringLiteral("gemini-4-hydrogen");
+        const QString m = o.directGeminiModel.trimmed();
+        o.geminiConfig.transcribeModel = m.isEmpty() ? QStringLiteral("gemini-4-hydrogen") : m;
+        o.geminiConfig.thinkingLevel = GeminiClient::resolveThinkingEffort(
+            o.geminiConfig.transcribeModel, o.directGeminiEffort, o.directGeminiThinking);
         o.formatting.nativeSmart = false;
         o.formatting.cleanupPass = false;
         o.live = false;
@@ -74,6 +170,9 @@ TranscriptionOptions Settings::transcriptionOptions() const
     o.maiStyle = maiStyle();
     o.geminiConfig = geminiConfig();
     o.formatting = formattingPolicy();
+    o.directGeminiModel = directGeminiModel();
+    o.directGeminiEffort = directGeminiEffort();
+    o.directGeminiThinking = directGeminiThinking();
     o.elevenLabsCleanupPass = elevenLabsCleanupPass();
     o.elevenLabsLive = elevenLabsLive();
     o.legacy = usesLegacyTranscribeEndpoint();

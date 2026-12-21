@@ -20,7 +20,7 @@ PaneScroll {
             : pane.elevenLabs
             ? qsTr("ElevenLabs Scribe v3 supports Russian and English code-switching with Live streaming and optional Google audio-aware cleanup. Changes apply to the next dictation or retry.")
             : pane.hydrogen
-            ? qsTr("After you stop, Jot sends the recording and dictionary terms only to Google. Hydrogen returns the edited text directly in one request, without a separate transcription pass. Uses your Gemini key.")
+            ? qsTr("After you stop, Jot sends the recording and dictionary terms only to Google. The selected model returns the edited text directly in one request, without a separate transcription pass. Uses your Gemini key.")
             : qsTr("Gemini can stream while you speak with Live enabled. Your Gemini settings are saved separately. Changes apply to the next dictation or retry.")
         JRow {
             theme: pane.theme
@@ -29,7 +29,7 @@ PaneScroll {
                 theme: pane.theme
                 options: [
                     { text: "Gemini", value: "gemini" },
-                    { text: "Gemini 4 Hydrogen", value: "hydrogen" },
+                    { text: "Gemini 4", value: "hydrogen" },
                     { text: "ElevenLabs Scribe v3", value: "elevenlabs" },
                     { text: "MAI-Transcribe-2", value: "mai" }
                 ]
@@ -46,6 +46,58 @@ PaneScroll {
                 options: [{ text: "Дословно", value: "verbatim" }, { text: "Со встроенной очисткой", value: "clean" }]
                 current: (pane.r, jot.setting("maiStyle"))
                 onPicked: v => jot.setSetting("maiStyle", v)
+            }
+        }
+        JRow {
+            theme: pane.theme
+            visible: pane.hydrogen
+            label: qsTr("Model")
+            JPicker {
+                theme: pane.theme
+                options: (pane.r, jot.directGeminiModels()).map(m => ({ text: m, value: m }))
+                current: (pane.r, String(jot.setting("directGeminiModel") || "gemini-4-hydrogen"))
+                onPicked: v => jot.setSetting("directGeminiModel", v)
+            }
+            JButton {
+                readonly property var st: (pane.r, jot.geminiModelsState())
+                theme: pane.theme
+                small: true
+                icon: "view-refresh"
+                text: st.loading ? qsTr("Loading…") : qsTr("Load models")
+                enabled: !st.loading && (pane.r, jot.geminiKeyStored())
+                onClicked: jot.fetchGeminiModels()
+            }
+        }
+        Text {
+            readonly property var st: (pane.r, jot.geminiModelsState())
+            Layout.leftMargin: 12
+            Layout.rightMargin: 12
+            Layout.bottomMargin: 4
+            visible: pane.hydrogen && (st.error !== "" || st.message !== "")
+            text: st.error !== "" ? st.error : st.message
+            font: pane.theme.labelSmall
+            color: st.error !== "" ? pane.theme.error : pane.theme.inkVariant
+            wrapMode: Text.WordWrap
+            Layout.fillWidth: true
+        }
+        JRow {
+            id: effortRow
+            readonly property var efforts: (pane.r, jot.directGeminiEfforts())
+            theme: pane.theme
+            visible: pane.hydrogen && efforts.length > 0
+            label: qsTr("Thinking effort")
+            JPicker {
+                theme: pane.theme
+                options: effortRow.efforts.map(e => ({
+                    text: e === "minimal" ? qsTr("Minimal")
+                        : e === "low" ? qsTr("Low (default)")
+                        : e === "medium" ? qsTr("Medium")
+                        : e === "high" ? qsTr("High")
+                        : e === "xhigh" ? qsTr("Extra high (xhigh)") : e,
+                    value: e
+                }))
+                current: (pane.r, String(jot.setting("directGeminiEffort") || "low"))
+                onPicked: v => jot.setSetting("directGeminiEffort", v)
             }
         }
         JRow {
@@ -73,7 +125,7 @@ PaneScroll {
             Layout.rightMargin: 12
             Layout.bottomMargin: 8
             visible: pane.hydrogen && !(pane.r, jot.geminiKeyStored())
-            text: qsTr("Add a Gemini API key in Settings → Advanced — Hydrogen won't run without it.")
+            text: qsTr("Add a Gemini API key in Settings → Advanced — Gemini 4 won't run without it.")
             font: pane.theme.labelSmall
             color: pane.theme.error
             wrapMode: Text.WordWrap
@@ -248,7 +300,7 @@ PaneScroll {
             pane.r
             if (pane.mai || pane.hydrogen)
                 return qsTr("Live is available with Gemini and ElevenLabs. Your Live setting is preserved when you use %1.")
-                    .arg(pane.hydrogen ? "Gemini 4 Hydrogen" : "MAI")
+                    .arg(pane.hydrogen ? "Gemini 4" : "MAI")
             if (pane.gemini && pane.legacy) return qsTr("Live transcription is unavailable while the legacy transcription endpoint is on in Advanced.")
             var base = qsTr("Loud rooms judges your voice against the actual room noise instead of a fixed level. Live streams your voice as you speak instead of uploading at the end, then applies the same text cleanup. If the connection stumbles it falls back to the saved recording.")
             var summary = jot.liveSummary()

@@ -29,13 +29,21 @@ public:
                                double deadline, CancelToken token, TextCallback cb);
     void cleanup(const QString &prompt, const QString &systemInstruction, const QByteArray &flacAudio,
                  const QString &model, const QString &endpoint, double deadline,
-                 CancelToken token, TextCallback cb);
+                 CancelToken token, TextCallback cb, const QString &thinkingLevel = {});
+    static bool defaultSupportsThinking(const QString &model);
     static bool supportsMinimalThinking(const QString &model);
+    static bool supportsXHighThinking(const QString &model);
+    static QStringList supportedThinkingEfforts(const QString &model, bool thinkingSupported = true);
+    static QString resolveThinkingEffort(const QString &model, const QString &requested, bool thinkingSupported = true);
     static QJsonObject cleanupBody(const QString &prompt, const QString &systemInstruction,
-                                   const QByteArray &flacAudio, const QString &model);
+                                   const QByteArray &flacAudio, const QString &model,
+                                   const QString &thinkingLevel = {});
 
     enum class KeyCheck { Valid, Rejected, Unreachable };
     void validateKey(const QString &endpoint, const QString &key, std::function<void(KeyCheck, QString)> cb);
+    void listModels(const QString &endpoint, const QString &key,
+                    std::function<void(QList<GeminiModelInfo> models, QString error)> cb);
+    static QList<GeminiModelInfo> parseModelsList(const QByteArray &data, QString *nextPageToken = nullptr);
     void resolveAvailableModel(const QStringList &candidates, const QString &endpoint, const QString &key,
                                std::function<void(QString)> cb);
     void warmConnection(const QString &model, const QString &endpoint);

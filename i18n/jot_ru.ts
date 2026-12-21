@@ -223,10 +223,6 @@ This is not an officially supported Google product.</source>
         <translation>ElevenLabs Scribe v3 поддерживает русскую и английскую речь с Live-стримингом и опциональной очисткой Google со звуком. Изменения применятся к следующей диктовке или повтору.</translation>
     </message>
     <message>
-        <source>After you stop, Jot sends the recording and dictionary terms only to Google. Hydrogen returns the edited text directly in one request, without a separate transcription pass. Uses your Gemini key.</source>
-        <translation>После остановки Jot отправляет запись и слова из словаря только в Google. Hydrogen сразу возвращает готовый текст за один запрос, без отдельного прохода распознавания. Используется ключ Gemini.</translation>
-    </message>
-    <message>
         <source>Gemini can stream while you speak with Live enabled. Your Gemini settings are saved separately. Changes apply to the next dictation or retry.</source>
         <translation>С включённым Live Gemini получает звук прямо во время речи. Настройки Gemini сохраняются отдельно. Изменения применяются к следующей диктовке или повтору.</translation>
     </message>
@@ -239,8 +235,8 @@ This is not an officially supported Google product.</source>
         <translation>Режим MAI</translation>
     </message>
     <message>
-        <source>Add a Gemini API key in Settings → Advanced — Hydrogen won't run without it.</source>
-        <translation>Добавьте ключ Gemini в Настройки → Дополнительно — без него Hydrogen не запустится.</translation>
+        <source>Extra high (xhigh)</source>
+        <translation>Сверхвысокий (xhigh)</translation>
     </message>
     <message>
         <source>If no text arrives within this time after you release the key, Jot stops waiting and keeps the recording in History for Retry. Long recordings get 1 extra second per 10 s of audio beyond 30 s. Recordings shorter than the minimum are treated as accidental presses and never sent. The × on the pill cancels waiting at any moment.</source>
@@ -345,6 +341,46 @@ This is not an officially supported Google product.</source>
     <message>
         <source>Live transcription is unavailable while the legacy transcription endpoint is on in Advanced.</source>
         <translation>Live недоступен, пока в «Дополнительно» включён прежний эндпоинт распознавания.</translation>
+    </message>
+    <message>
+        <source>After you stop, Jot sends the recording and dictionary terms only to Google. The selected model returns the edited text directly in one request, without a separate transcription pass. Uses your Gemini key.</source>
+        <translation>После остановки Jot отправляет запись и слова из словаря только в Google. Выбранная модель сразу возвращает готовый текст за один запрос, без отдельного прохода распознавания. Используется ключ Gemini.</translation>
+    </message>
+    <message>
+        <source>Model</source>
+        <translation>Модель</translation>
+    </message>
+    <message>
+        <source>Loading…</source>
+        <translation>Загружаю…</translation>
+    </message>
+    <message>
+        <source>Load models</source>
+        <translation>Загрузить модели</translation>
+    </message>
+    <message>
+        <source>Thinking effort</source>
+        <translation>Уровень размышлений</translation>
+    </message>
+    <message>
+        <source>Minimal</source>
+        <translation>Минимальный (minimal)</translation>
+    </message>
+    <message>
+        <source>Low (default)</source>
+        <translation>Низкий (low, по умолчанию)</translation>
+    </message>
+    <message>
+        <source>Medium</source>
+        <translation>Средний (medium)</translation>
+    </message>
+    <message>
+        <source>High</source>
+        <translation>Высокий (high)</translation>
+    </message>
+    <message>
+        <source>Add a Gemini API key in Settings → Advanced — Gemini 4 won't run without it.</source>
+        <translation>Добавьте ключ Gemini в Настройки → Дополнительно — без него Gemini 4 не запустится.</translation>
     </message>
     <message>
         <source>Automatically switched to verbatim while text cleanup is on so Gemini's built-in smart mode cannot drop phrases before cleanup.</source>
@@ -1001,8 +1037,8 @@ they're spelled right in every dictation.</source>
         <translation>Проверьте ключ API %1 в Настройки → Дополнительно — сохранено в Историю</translation>
     </message>
     <message>
-        <source>Gemini 4 Hydrogen isn't available to your key — saved to History</source>
-        <translation>Gemini 4 Hydrogen недоступен вашему ключу — запись в истории</translation>
+        <source>The selected Gemini 4 model isn't available to your key — saved to History</source>
+        <translation>Выбранная модель Gemini 4 недоступна вашему ключу — запись в истории</translation>
     </message>
     <message>
         <source>%1: that model isn't available to your key — check Settings → Advanced. Saved to History</source>
@@ -1315,6 +1351,18 @@ they're spelled right in every dictation.</source>
     <message>
         <source>Key is valid</source>
         <translation>Ключ действителен</translation>
+    </message>
+    <message>
+        <source>Add a Gemini API key in Settings → Advanced first</source>
+        <translation>Сначала добавьте ключ Gemini в Настройки → Дополнительно</translation>
+    </message>
+    <message>
+        <source>No compatible models returned for this key</source>
+        <translation>По этому ключу не нашлось подходящих моделей</translation>
+    </message>
+    <message numerus="yes">
+        <source>Loaded %n model(s)</source>
+        <translation><numerusform>Загружена %n модель</numerusform><numerusform>Загружены %n модели</numerusform><numerusform>Загружено %n моделей</numerusform></translation>
     </message>
     <message>
         <source>ElevenLabs key is valid</source>
@@ -1797,16 +1845,16 @@ they're spelled right in every dictation.</source>
         <translation>Аудио</translation>
     </message>
     <message>
-        <source>Gemini and Hydrogen: Google. MAI: OpenRouter / Azure. Scribe v3: ElevenLabs.</source>
-        <translation>Gemini и Hydrogen — Google. MAI — OpenRouter / Azure. Scribe v3 — ElevenLabs.</translation>
-    </message>
-    <message>
-        <source>Google cleanup sends the text and recording to Google when enabled for Gemini or ElevenLabs. Hydrogen edits directly from audio. MAI cleanup runs with transcription.</source>
-        <translation>Очистка Google отправляет текст и запись в Google, если включена для Gemini или ElevenLabs. Hydrogen сразу редактирует по аудио. Очистка MAI работает при распознавании.</translation>
+        <source>Gemini and Gemini 4: Google. MAI: OpenRouter / Azure. Scribe v3: ElevenLabs.</source>
+        <translation>Gemini и Gemini 4 — Google. MAI — OpenRouter / Azure. Scribe v3 — ElevenLabs.</translation>
     </message>
     <message>
         <source>Transcript text</source>
         <translation>Текст распознавания</translation>
+    </message>
+    <message>
+        <source>Google cleanup sends the text and recording to Google when enabled for Gemini or ElevenLabs. Gemini 4 edits directly from audio. MAI cleanup runs with transcription.</source>
+        <translation>Очистка Google отправляет текст и запись в Google, если включена для Gemini или ElevenLabs. Gemini 4 сразу редактирует по аудио. Очистка MAI работает при распознавании.</translation>
     </message>
     <message>
         <source>Dictionary terms</source>

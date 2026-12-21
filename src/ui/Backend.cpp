@@ -49,7 +49,17 @@ Backend::Backend(DictationController *controller, QObject *parent)
     , m_controller(controller)
 {
     connect(&Settings::instance(), &Settings::changed, this, [this] { ++m_rev; emit revChanged(); });
-    connect(&SecretStore::instance(), &SecretStore::keyChanged, this, [this] { ++m_rev; emit revChanged(); });
+    connect(&SecretStore::instance(), &SecretStore::keyChanged, this, [this](const QString &account) {
+        if (account == "gemini") {
+            ++m_modelsReqSeq;
+            m_modelsLoading = false;
+            m_modelsMessage.clear();
+            m_modelsError.clear();
+            Settings::instance().setCachedGeminiModels({});
+        }
+        ++m_rev;
+        emit revChanged();
+    });
     connect(&MicrophoneManager::instance(), &MicrophoneManager::availabilityChanged, this, [this] { ++m_rev; emit revChanged(); });
     connect(&HotkeyEngine::instance(), &HotkeyEngine::backendChanged, this, [this] { ++m_rev; emit revChanged(); });
     auto *debounce = new QTimer(this);
@@ -190,6 +200,9 @@ QVariant Backend::setting(const QString &key) const
     if (key == "minimumRecording") return s.minimumRecordingSeconds();
     if (key == "language") return s.value("language", "system").toString();
     if (key == "microphoneFollowsSystem") return s.microphoneFollowsSystem();
+    if (key == "directGeminiModel") return s.directGeminiModel();
+    if (key == "directGeminiEffort")
+        return GeminiClient::resolveThinkingEffort(s.directGeminiModel(), s.directGeminiEffort(), s.directGeminiThinking());
     return s.value(key);
 }
 
@@ -197,6 +210,8 @@ void Backend::setSetting(const QString &key, const QVariant &value)
 {
     auto &s = Settings::instance();
     if (key == "smartCleanupPass") { if (value.toBool() != s.smartCleanupPassEnabled()) s.setSmartCleanupPass(value.toBool()); return; }
+    if (key == "directGeminiModel") { s.setDirectGeminiModel(value.toString()); return; }
+    if (key == "directGeminiEffort") { s.setDirectGeminiEffort(value.toString()); return; }
     if (key == "liveTranscription" && value.toBool()) LiveStats().clearStreak();
     if (key == "elevenLabsLive" && value.toBool()) LiveStats(QStringLiteral("elevenLabs_")).clearStreak();
     if (key == "endpointOverride" || key == "transcribeModelOverride" || key == "cleanupModelOverride") {
@@ -593,6 +608,70 @@ bool Backend::removeGeminiKey()
     const bool ok = SecretStore::instance().setGeminiKey({});
     if (ok && m_balances.remove(QStringLiteral("gemini")) > 0) { ++m_rev; emit revChanged(); }
     return ok;
+}
+
+QStringList Backend::directGeminiModels() const
+{
+    auto &s = Settings::instance();
+    QStringList list;
+    for (const auto &info : s.cachedGeminiModels()) list << info.id;
+    const QString current = s.directGeminiModel();
+    if (!current.isEmpty() && !list.contains(current)) list.prepend(current);
+    const QString def = QStringLiteral("gemini-4-hydrogen");
+    if (!list.contains(def)) list.prepend(def);
+    return list;
+}
+
+QStringList Backend::directGeminiEfforts() const
+{
+    auto &s = Settings::instance();
+    return GeminiClient::supportedThinkingEfforts(s.directGeminiModel(), s.directGeminiThinking());
+}
+
+QVariantMap Backend::geminiModelsState() const
+{
+    return {
+        {"loading", m_modelsLoading},
+        {"message", m_modelsMessage},
+        {"error", m_modelsError},
+    };
+}
+
+void Backend::fetchGeminiModels()
+{
+    if (m_modelsLoading) return;
+    const QString key = SecretStore::instance().geminiKey();
+    if (key.isEmpty()) {
+        m_modelsMessage.clear();
+        m_modelsError = QCoreApplication::translate("Jot", "Add a Gemini API key in Settings → Advanced first");
+        ++m_rev;
+        emit revChanged();
+        return;
+    }
+    const quint64 seq = ++m_modelsReqSeq;
+    m_modelsLoading = true;
+    m_modelsError.clear();
+    m_modelsMessage.clear();
+    ++m_rev;
+    emit revChanged();
+
+    GeminiClient::instance().listModels(GeminiConfig{}.endpoint, key, [this, seq](QList<GeminiModelInfo> models, QString err) {
+        if (seq != m_modelsReqSeq) return;
+        m_modelsLoading = false;
+        if (!err.isEmpty()) {
+            m_modelsError = err;
+            m_modelsMessage.clear();
+        } else if (models.isEmpty()) {
+            m_modelsError = QCoreApplication::translate("Jot", "No compatible models returned for this key");
+            m_modelsMessage.clear();
+        } else {
+            Settings::instance().setCachedGeminiModels(models);
+            m_modelsError.clear();
+            m_modelsMessage = QCoreApplication::translate("Jot", "Loaded %n model(s)", "", int(models.size()));
+        }
+        ++m_rev;
+        emit revChanged();
+    });
 }
 
 void Backend::validateOpenRouterKey(const QString &key)

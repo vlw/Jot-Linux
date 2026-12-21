@@ -423,7 +423,7 @@ QString DictationController::copyFor(DictationFailure failure, std::optional<Tra
     case DictationFailure::Auth: return QCoreApplication::translate("Jot", "Check your %1 API key in Settings → Advanced — saved to History").arg(name);
     case DictationFailure::ModelAccess:
         if (provider == TranscriptionProvider::Hydrogen)
-            return QCoreApplication::translate("Jot", "Gemini 4 Hydrogen isn't available to your key — saved to History");
+            return QCoreApplication::translate("Jot", "The selected Gemini 4 model isn't available to your key — saved to History");
         if (!Settings::instance().transcribeModelOverride().trimmed().isEmpty())
             return QCoreApplication::translate("Jot", "%1: that model isn't available to your key — check Settings → Advanced. Saved to History").arg(name);
         return QCoreApplication::translate("Jot", "%1: your key can't use the transcription model yet — recording saved to History").arg(name);

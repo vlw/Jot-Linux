@@ -92,6 +92,16 @@ public:
     void setTranscribeModelOverride(const QString &v) { set("transcribeModelOverride", v); }
     void setCleanupModelOverride(const QString &v) { set("cleanupModelOverride", v); }
 
+    /// Direct Gemini (one-shot audio→edited-text) model and thinking effort.
+    QString directGeminiModel() const;
+    void setDirectGeminiModel(const QString &model);
+    QString directGeminiEffort() const;
+    void setDirectGeminiEffort(const QString &effort);
+    bool directGeminiThinking() const;
+    static QString normalizeThinkingEffort(const QString &effort);
+    QList<GeminiModelInfo> cachedGeminiModels() const;
+    void setCachedGeminiModels(const QList<GeminiModelInfo> &models);
+
     int audioRetentionDays() const { return value("audioRetentionDays", 7).toInt(); }
     void setAudioRetentionDays(int d) { set("audioRetentionDays", d); }
     /// Hours to keep transcripts (whole History entries). 0 = forever. Default 15 days.

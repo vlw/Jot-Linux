@@ -248,22 +248,81 @@ void GeminiClient::transcribeInteraction(const QByteArray &audio, const QString 
          });
 }
 
+bool GeminiClient::defaultSupportsThinking(const QString &model)
+{
+    const QString l = model.toLower();
+    return l.startsWith("gemini-4") || l.startsWith("gemini-3") || l.startsWith("gemini-2.5")
+        || l.startsWith("gemini-helium") || l.startsWith("gemini-flash-latest") || l.startsWith("gemini-pro-latest");
+}
+
 bool GeminiClient::supportsMinimalThinking(const QString &model)
 {
-    const QString lowered = model.toLower();
-    return lowered.startsWith("gemini-3.6-flash")
-        || lowered.startsWith("gemini-3.5-flash-lite")
-        || lowered.startsWith("gemini-3.1-flash-lite")
-        || lowered.startsWith("gemini-3-flash");
+    const QString l = model.toLower();
+    return l.startsWith("gemini-4-helium")
+        || l.startsWith("gemini-helium")
+        || l.startsWith("gemini-3.6-flash")
+        || l.startsWith("gemini-3.5-flash-lite")
+        || l.startsWith("gemini-3.1-flash-lite")
+        || l.startsWith("gemini-3-flash")
+        || l.startsWith("gemini-2.5-flash")
+        || l.startsWith("gemini-flash-latest")
+        || l.startsWith("gemini-flash-lite-latest");
+}
+
+bool GeminiClient::supportsXHighThinking(const QString &model)
+{
+    const QString l = model.toLower();
+    return l.startsWith("gemini-4") || l.startsWith("gemini-helium");
+}
+
+QStringList GeminiClient::supportedThinkingEfforts(const QString &model, bool thinkingSupported)
+{
+    if (!thinkingSupported) return {};
+    QStringList out;
+    if (supportsMinimalThinking(model)) out << QStringLiteral("minimal");
+    out << QStringLiteral("low") << QStringLiteral("medium") << QStringLiteral("high");
+    if (supportsXHighThinking(model)) out << QStringLiteral("xhigh");
+    return out;
+}
+
+QString GeminiClient::resolveThinkingEffort(const QString &model, const QString &requested, bool thinkingSupported)
+{
+    if (!thinkingSupported) return QStringLiteral("off");
+    const QString req = requested.trimmed().toLower();
+    if (req == "off") return QStringLiteral("off");
+    if (req == "minimal") return supportsMinimalThinking(model) ? QStringLiteral("minimal") : QStringLiteral("low");
+    if (req == "xhigh") return supportsXHighThinking(model) ? QStringLiteral("xhigh") : QStringLiteral("high");
+    if (req == "low" || req == "medium" || req == "high") return req;
+    return QStringLiteral("low");
 }
 
 QJsonObject GeminiClient::cleanupBody(const QString &prompt, const QString &systemInstruction,
-                                      const QByteArray &flacAudio, const QString &model)
+                                      const QByteArray &flacAudio, const QString &model,
+                                      const QString &thinkingLevel)
 {
-    QJsonObject thinking;
-    if (model.startsWith("gemini-2")) thinking = QJsonObject{{"thinkingBudget", 0}};
-    else if (supportsMinimalThinking(model)) thinking = QJsonObject{{"thinkingLevel", "minimal"}};
-    else thinking = QJsonObject{{"thinkingLevel", "low"}};
+    const QString rawEffort = thinkingLevel.trimmed().toLower();
+    QJsonObject genConfig{{"temperature", 0}};
+    if (rawEffort != "off") {
+        QJsonObject thinking;
+        if (model.startsWith("gemini-2")) {
+            int budget = supportsMinimalThinking(model) ? 0 : 1024;
+            if (!rawEffort.isEmpty()) {
+                const QString eff = resolveThinkingEffort(model, rawEffort, true);
+                if (eff == "minimal") budget = 0;
+                else if (eff == "low") budget = 1024;
+                else if (eff == "medium") budget = 4096;
+                else budget = 8192;
+            }
+            thinking = QJsonObject{{"thinkingBudget", budget}};
+        } else if (!rawEffort.isEmpty()) {
+            thinking = QJsonObject{{"thinkingLevel", resolveThinkingEffort(model, rawEffort, true)}};
+        } else if (supportsMinimalThinking(model)) {
+            thinking = QJsonObject{{"thinkingLevel", "minimal"}};
+        } else {
+            thinking = QJsonObject{{"thinkingLevel", "low"}};
+        }
+        genConfig["thinkingConfig"] = thinking;
+    }
 
     QJsonArray parts;
     if (!flacAudio.isEmpty()) {
@@ -276,7 +335,7 @@ QJsonObject GeminiClient::cleanupBody(const QString &prompt, const QString &syst
 
     QJsonObject body{
         {"contents", QJsonArray{QJsonObject{{"role", "user"}, {"parts", parts}}}},
-        {"generationConfig", QJsonObject{{"temperature", 0}, {"thinkingConfig", thinking}}},
+        {"generationConfig", genConfig},
     };
     if (!systemInstruction.isEmpty()) {
         body["systemInstruction"] = QJsonObject{
@@ -288,9 +347,9 @@ QJsonObject GeminiClient::cleanupBody(const QString &prompt, const QString &syst
 
 void GeminiClient::cleanup(const QString &prompt, const QString &systemInstruction, const QByteArray &flacAudio,
                            const QString &model, const QString &endpoint, double deadline,
-                           CancelToken token, TextCallback cb)
+                           CancelToken token, TextCallback cb, const QString &thinkingLevel)
 {
-    const QJsonObject body = cleanupBody(prompt, systemInstruction, flacAudio, model);
+    const QJsonObject body = cleanupBody(prompt, systemInstruction, flacAudio, model, thinkingLevel);
     post("v1beta/models/" + model + ":generateContent", QJsonDocument(body).toJson(QJsonDocument::Compact), endpoint,
          deadline, model, true, token, [cb](QByteArray data, TranscriptionError err) {
              if (!err.ok()) { cb({}, err); return; }
@@ -318,6 +377,110 @@ void GeminiClient::validateKey(const QString &endpoint, const QString &key, std:
         else if (status >= 500) cb(KeyCheck::Unreachable, {});
         else cb(KeyCheck::Rejected, errorMessage(data));
     });
+}
+
+static int modelSortTier(const QString &id)
+{
+    const QString l = id.toLower();
+    if (l == "gemini-4-hydrogen") return 0;
+    if (l.startsWith("gemini-4")) return 1;
+    if (l.startsWith("gemini-helium") || l.startsWith("gemini-3")) return 2;
+    if (l.startsWith("gemini-2")) return 3;
+    return 4;
+}
+
+static void sortModels(QList<GeminiModelInfo> &list)
+{
+    std::sort(list.begin(), list.end(), [](const GeminiModelInfo &a, const GeminiModelInfo &b) {
+        const int ta = modelSortTier(a.id), tb = modelSortTier(b.id);
+        return ta != tb ? ta < tb : a.id.compare(b.id, Qt::CaseInsensitive) < 0;
+    });
+}
+
+QList<GeminiModelInfo> GeminiClient::parseModelsList(const QByteArray &data, QString *nextPageToken)
+{
+    if (nextPageToken) nextPageToken->clear();
+    const QJsonDocument doc = QJsonDocument::fromJson(data);
+    if (!doc.isObject()) return {};
+    const QJsonObject root = doc.object();
+    if (nextPageToken) *nextPageToken = root.value("nextPageToken").toString();
+    QList<GeminiModelInfo> out;
+    QSet<QString> seen;
+    for (const auto &entry : root.value("models").toArray()) {
+        const QJsonObject m = entry.toObject();
+        bool canGenerate = false;
+        for (const auto &method : m.value("supportedGenerationMethods").toArray()) {
+            if (method.toString() == "generateContent") { canGenerate = true; break; }
+        }
+        if (!canGenerate) continue;
+        QString id = m.value("name").toString().trimmed();
+        if (id.startsWith("models/")) id = id.mid(7);
+        const QString l = id.toLower();
+        // Keep audio-capable Gemini chat/multimodal models; exclude non-audio families.
+        if (!l.startsWith("gemini-") || l.contains("embedding") || l.contains("imagen") || l.contains("veo")
+            || l.contains("lyria") || l.contains("aqa") || l.contains("-tts") || l.contains("-image")
+            || l.contains("-transcribe") || l.contains("nano-banana") || l.contains("robotics")
+            || l.contains("computer-use") || l.contains("customtools")) {
+            continue;
+        }
+        if (seen.contains(id)) continue;
+        seen.insert(id);
+        const bool thinking = m.contains("thinking")
+            ? m.value("thinking").toBool()
+            : defaultSupportsThinking(id);
+        out << GeminiModelInfo{id, thinking};
+    }
+    sortModels(out);
+    return out;
+}
+
+void GeminiClient::listModels(const QString &endpoint, const QString &key,
+                              std::function<void(QList<GeminiModelInfo>, QString)> cb)
+{
+    if (key.isEmpty()) { cb({}, QStringLiteral("No Gemini API key configured")); return; }
+    auto acc = std::make_shared<QList<GeminiModelInfo>>();
+    auto seen = std::make_shared<QSet<QString>>();
+    auto fetchPage = std::make_shared<std::function<void(const QString &, int)>>();
+    *fetchPage = [this, endpoint, key, cb, acc, seen, fetchPage](const QString &pageToken, int depth) {
+        QUrl url(endpoint + "/v1beta/models");
+        QUrlQuery q;
+        q.addQueryItem("pageSize", "1000");
+        if (!pageToken.isEmpty()) q.addQueryItem("pageToken", pageToken);
+        url.setQuery(q);
+        QNetworkRequest req = authedRequest(url, key);
+        req.setTransferTimeout(10000);
+        QNetworkReply *reply = m_nam.get(req);
+        connect(reply, &QNetworkReply::finished, this, [reply, cb, acc, seen, fetchPage, depth] {
+            reply->deleteLater();
+            auto finish = [&](QList<GeminiModelInfo> models, QString err) {
+                *fetchPage = nullptr;
+                cb(std::move(models), std::move(err));
+            };
+            const QVariant st = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute);
+            if (!st.isValid()) { finish({}, QStringLiteral("Could not reach Google API")); return; }
+            const int status = st.toInt();
+            const QByteArray data = reply->readAll();
+            if (status != 200) {
+                const QString msg = errorMessage(data);
+                finish({}, msg.isEmpty() ? QStringLiteral("HTTP %1").arg(status) : msg);
+                return;
+            }
+            QString nextToken;
+            for (const auto &info : parseModelsList(data, &nextToken)) {
+                if (!seen->contains(info.id)) {
+                    seen->insert(info.id);
+                    *acc << info;
+                }
+            }
+            if (!nextToken.isEmpty() && depth < 4) {
+                (*fetchPage)(nextToken, depth + 1);
+                return;
+            }
+            sortModels(*acc);
+            finish(*acc, {});
+        });
+    };
+    (*fetchPage)({}, 0);
 }
 
 void GeminiClient::resolveAvailableModel(const QStringList &candidates, const QString &endpoint, const QString &key,

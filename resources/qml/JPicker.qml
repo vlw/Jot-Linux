@@ -40,6 +40,8 @@ ComboBox {
         size: 16
         color: root.theme.inkVariant
     }
+    popup.onAboutToShow: if (popup.contentItem && "boundsBehavior" in popup.contentItem) popup.contentItem.boundsBehavior = Flickable.StopAtBounds
+    Component.onCompleted: if (popup.contentItem && "boundsBehavior" in popup.contentItem) popup.contentItem.boundsBehavior = Flickable.StopAtBounds
     popup.background: Rectangle {
         radius: 8
         color: root.theme.surface

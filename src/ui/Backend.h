@@ -106,6 +106,10 @@ public:
     Q_INVOKABLE QVariantMap providerBalance(const QString &provider) const;
     Q_INVOKABLE void refreshBalances(bool force = false);
     Q_INVOKABLE void refreshProviderBalance(const QString &provider, bool force = false);
+    Q_INVOKABLE QStringList directGeminiModels() const;
+    Q_INVOKABLE QStringList directGeminiEfforts() const;
+    Q_INVOKABLE QVariantMap geminiModelsState() const;
+    Q_INVOKABLE void fetchGeminiModels();
 
     static constexpr qint64 balanceRefreshCooldownMs = 5 * 60 * 1000;
     static bool shouldRefreshBalance(qint64 lastCheckedMs, qint64 nowMs, bool force);
@@ -164,6 +168,10 @@ private:
     void setBalanceState(const QString &provider, const ProviderBalanceState &st);
     QVariantMap recordToMap(const struct DictationRecord &r) const;
     QMap<QString, ProviderBalanceState> m_balances;
+    bool m_modelsLoading = false;
+    quint64 m_modelsReqSeq = 0;
+    QString m_modelsMessage;
+    QString m_modelsError;
     DictationController *m_controller;
     QQmlApplicationEngine *m_mainEngine = nullptr;
     QQmlApplicationEngine *m_onboardingEngine = nullptr;

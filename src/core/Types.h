@@ -23,7 +23,7 @@ inline QString providerDisplayName(TranscriptionProvider p)
 {
     switch (p) {
     case TranscriptionProvider::Gemini: return QStringLiteral("Gemini");
-    case TranscriptionProvider::Hydrogen: return QStringLiteral("Gemini 4 Hydrogen");
+    case TranscriptionProvider::Hydrogen: return QStringLiteral("Gemini 4");
     case TranscriptionProvider::MAI: return QStringLiteral("MAI-Transcribe-2");
     case TranscriptionProvider::ElevenLabs: return QStringLiteral("ElevenLabs Scribe v3");
     }
@@ -59,11 +59,18 @@ inline QString maiStyleDisplayName(MAIStyle s) {
 enum class TranscriptionMode { Verbatim, Smart };
 inline QString modeKey(TranscriptionMode m) { return m == TranscriptionMode::Smart ? "smart" : "verbatim"; }
 
+struct GeminiModelInfo {
+    QString id;
+    bool thinking = true;
+    bool operator==(const GeminiModelInfo &) const = default;
+};
+
 struct GeminiConfig {
     QString endpoint = QStringLiteral("https://generativelanguage.googleapis.com");
     // PRODUCT DECISION (upstream): Jot ships on gemini-3.5-transcribe.
     QString transcribeModel = QStringLiteral("gemini-3.5-transcribe");
     QString cleanupModel = QStringLiteral("gemini-3.8-flash");
+    QString thinkingLevel; // optional explicit effort: off | minimal | low | medium | high | xhigh
     bool operator==(const GeminiConfig &) const = default;
 };
 
@@ -87,6 +94,9 @@ struct TranscriptionOptions {
     MAIStyle maiStyle = MAIStyle::Verbatim;
     GeminiConfig geminiConfig;
     FormattingPolicy formatting;
+    QString directGeminiModel = QStringLiteral("gemini-4-hydrogen");
+    QString directGeminiEffort = QStringLiteral("low");
+    bool directGeminiThinking = true;
     bool elevenLabsCleanupPass = false;
     bool elevenLabsLive = true;
     bool legacy = false;

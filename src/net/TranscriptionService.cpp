@@ -29,7 +29,8 @@ void TranscriptionService::warmConnection()
 {
     auto &s = Settings::instance();
     if (s.transcriptionProvider() == TranscriptionProvider::Hydrogen) {
-        GeminiClient::instance().warmConnection(QStringLiteral("gemini-4-hydrogen"), GeminiConfig{}.endpoint);
+        const auto config = s.transcriptionOptions().geminiConfig;
+        GeminiClient::instance().warmConnection(config.transcribeModel, config.endpoint);
         return;
     }
     const auto config = s.geminiConfig();
@@ -151,15 +152,28 @@ void TranscriptionService::geminiTranscribe(const QString &audioPath, double dur
         const QString systemInstruction = PromptV1::directInstructions(
             vocabulary, policy.softenProfanity, policy.technicalSpecs);
         const QString userPrompt = QStringLiteral("Transcribe this recording and return only the edited dictation.");
-        GeminiClient::instance().cleanup(userPrompt, systemInstruction, flac, config.transcribeModel, config.endpoint,
-                                         deadline, token,
-                                         [=, this](const QString &text, const TranscriptionError &err) {
+        auto deliver = [=, this](const QString &text, const TranscriptionError &err) {
             if (!err.ok()) { cb({}, err); return; }
             const QString cleaned = ValidationGate::stripArtifacts(text).trimmed();
             if (cleaned.isEmpty()) { cb({}, TranscriptionError::make(TranscriptionErrorKind::EmptyTranscript)); return; }
             finishTranscript(cleaned, context, config.transcribeModel, policy, config, flac, duration, token,
                              [cb](TranscriptionResult r) { cb(r, {}); });
-        });
+        };
+        GeminiClient::instance().cleanup(userPrompt, systemInstruction, flac, config.transcribeModel, config.endpoint,
+                                         deadline, token,
+                                         [=](const QString &text, const TranscriptionError &err) {
+            if (!err.ok() && err.kind == TranscriptionErrorKind::BadRequest
+                && !config.thinkingLevel.isEmpty() && config.thinkingLevel != "off"
+                && err.detail.contains("thinking", Qt::CaseInsensitive)) {
+                const QString fallback = config.thinkingLevel != "low" ? QStringLiteral("low") : QStringLiteral("off");
+                qCWarning(lcTranscription) << config.transcribeModel << "rejected thinking effort"
+                                           << config.thinkingLevel << "— retrying with" << fallback;
+                GeminiClient::instance().cleanup(userPrompt, systemInstruction, flac, config.transcribeModel,
+                                                 config.endpoint, deadline, token, deliver, fallback);
+                return;
+            }
+            deliver(text, err);
+        }, config.thinkingLevel);
         return;
     }
 
