@@ -148,6 +148,10 @@ Item {
             Layout.fillWidth: true
             Layout.fillHeight: true
             clip: true
+            boundsBehavior: Flickable.StopAtBounds
+            // shortcut: pre-lay out capped (<=500) variable-height rows so mid-scroll contentHeight jitter never cancels wheel inertia; revisit if history limit grows much larger.
+            cacheBuffer: 30000
+            readonly property bool scrolling: moving || verticalVelocity !== 0
             spacing: 2
             ScrollBar.vertical: ScrollBar {}
             header: Column {
@@ -226,7 +230,7 @@ Item {
                     x: 12
                     height: 52
                     radius: 8
-                    color: rowArea.containsMouse ? Qt.rgba(pane.theme.ink.r, pane.theme.ink.g, pane.theme.ink.b, 0.05) : pane.theme.surface
+                    color: (rowArea.containsMouse && !list.scrolling) ? pane.theme.surfaceContainer : pane.theme.surface
                     RowLayout {
                         anchors.fill: parent
                         anchors.leftMargin: 10
@@ -344,6 +348,7 @@ Item {
             ScrollView {
                 Layout.fillWidth: true
                 Layout.preferredHeight: Math.max(120, Math.min(260, detailText.implicitHeight))
+                Component.onCompleted: if (contentItem && "boundsBehavior" in contentItem) contentItem.boundsBehavior = Flickable.StopAtBounds
                 TextArea {
                     id: detailText
                     text: detail.shown

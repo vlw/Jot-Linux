@@ -88,6 +88,9 @@ Item {
             Layout.fillWidth: true
             Layout.fillHeight: true
             clip: true
+            boundsBehavior: Flickable.StopAtBounds
+            // shortcut: keep variable-height dictionary rows (38/50 px) pre-laid out so wheel inertia is never cut short; revisit if dictionary grows past a few hundred terms.
+            cacheBuffer: 10000
             spacing: 2
             model: pane.entries
             ScrollBar.vertical: ScrollBar {}
