@@ -106,6 +106,13 @@ inline double dBFS(float level)
     if (linear <= 0) return floorDBFS;
     return std::max(floorDBFS, 20 * std::log10(double(linear)));
 }
+/// Quadratic gain taper for earcons (bundled WAVs peak at ~0.11, so 8× at 100% stays
+/// below clipping at ~0.88 while 35% matches the original quiet level).
+inline double earconGain(int percent)
+{
+    const double t = std::clamp(percent, 0, 100) / 100.0;
+    return 8.0 * t * t;
+}
 }
 
 class NoiseFloorEstimator {

@@ -2,6 +2,7 @@
 #include "Backend.h"
 #include "../app/DictationController.h"
 #include "../app/DictationCoordinator.h"
+#include "../app/Earcons.h"
 #include "../app/RetryQueue.h"
 #include "../app/Language.h"
 #include "../audio/AudioCapture.h"
@@ -163,6 +164,7 @@ QVariant Backend::setting(const QString &key) const
     if (key == "doubleTapLock") return s.doubleTapLockEnabled();
     if (key == "showIdleIndicator") return s.showIdleIndicator();
     if (key == "soundsEnabled") return s.soundsEnabled();
+    if (key == "soundVolume") return s.soundVolume();
     if (key == "pauseMediaWhileRecording") return s.pauseMediaWhileRecording();
     if (key == "smartTranscription") return s.smartTranscriptionEnabled();
     if (key == "smartCleanupPass") return s.smartCleanupPassEnabled();
@@ -239,6 +241,11 @@ bool Backend::setLaunchAtLogin(bool enabled)
 void Backend::purgeRetention()
 {
     QTimer::singleShot(10, m_controller, &DictationController::purgeRetention);
+}
+
+void Backend::previewSound()
+{
+    Earcons::instance().play(Earcons::Sound::Success);
 }
 
 // ------------------------------------------------------------------ keyboard

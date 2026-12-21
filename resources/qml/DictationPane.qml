@@ -126,6 +126,29 @@ PaneScroll {
         }
         JRow {
             theme: pane.theme
+            visible: (pane.r, jot.setting("soundsEnabled"))
+            label: qsTr("Sound volume")
+            JSlider {
+                id: soundVol
+                theme: pane.theme
+                from: 0; to: 100; stepSize: 1
+                value: (pane.r, Number(jot.setting("soundVolume")))
+                onMoved: {
+                    jot.setSetting("soundVolume", Math.round(value))
+                    soundPreview.restart()
+                }
+            }
+            Text {
+                text: Math.round(soundVol.value) + "%"
+                font: pane.theme.body
+                color: pane.theme.inkVariant
+                Layout.preferredWidth: 48
+                horizontalAlignment: Text.AlignRight
+            }
+            Timer { id: soundPreview; interval: 180; onTriggered: jot.previewSound() }
+        }
+        JRow {
+            theme: pane.theme
             label: qsTr("Show resting indicator")
             JSwitch { theme: pane.theme; checked: (pane.r, jot.setting("showIdleIndicator")); onToggled: v => jot.setSetting("showIdleIndicator", v) }
         }

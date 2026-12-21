@@ -275,6 +275,10 @@ This is not an officially supported Google product.</source>
         <translation>Звуки</translation>
     </message>
     <message>
+        <source>Sound volume</source>
+        <translation>Громкость звуков</translation>
+    </message>
+    <message>
         <source>Show resting indicator</source>
         <translation>Показывать индикатор в покое</translation>
     </message>

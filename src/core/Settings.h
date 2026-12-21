@@ -52,6 +52,9 @@ public:
     void setShowIdleIndicator(bool v) { set("showIdleIndicator", v); }
     bool soundsEnabled() const { return value("soundsEnabled", true).toBool(); }
     void setSoundsEnabled(bool v) { set("soundsEnabled", v); }
+    /// Earcon loudness in percent (0…100). Default 50 (~2× the original 0.11-peak WAV level).
+    int soundVolume() const { return std::clamp(value("soundVolume", 50).toInt(), 0, 100); }
+    void setSoundVolume(int pct) { set("soundVolume", std::clamp(pct, 0, 100)); }
     bool pauseMediaWhileRecording() const { return value("pauseMediaWhileRecording", true).toBool(); }
     void setPauseMediaWhileRecording(bool v) { set("pauseMediaWhileRecording", v); }
 

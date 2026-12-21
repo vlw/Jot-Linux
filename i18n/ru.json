@@ -486,5 +486,6 @@
   "Add a Gemini API key in Settings → Advanced — Hydrogen won't run without it.": "Добавьте ключ Gemini в Настройки → Дополнительно — без него Hydrogen не запустится.",
   "Live is available with Gemini and ElevenLabs. Your Live setting is preserved when you use %1.": "Live доступен для Gemini и ElevenLabs. Настройка Live сохраняется, когда выбран %1.",
   "Gemini and Hydrogen: Google. MAI: OpenRouter / Azure. Scribe v3: ElevenLabs.": "Gemini и Hydrogen — Google. MAI — OpenRouter / Azure. Scribe v3 — ElevenLabs.",
-  "Google cleanup sends the text and recording to Google when enabled for Gemini or ElevenLabs. Hydrogen edits directly from audio. MAI cleanup runs with transcription.": "Очистка Google отправляет текст и запись в Google, если включена для Gemini или ElevenLabs. Hydrogen сразу редактирует по аудио. Очистка MAI работает при распознавании."
+  "Google cleanup sends the text and recording to Google when enabled for Gemini or ElevenLabs. Hydrogen edits directly from audio. MAI cleanup runs with transcription.": "Очистка Google отправляет текст и запись в Google, если включена для Gemini или ElevenLabs. Hydrogen сразу редактирует по аудио. Очистка MAI работает при распознавании.",
+  "Sound volume": "Громкость звуков"
 }

@@ -55,6 +55,7 @@ public:
     Q_INVOKABLE bool launchAtLogin() const;
     Q_INVOKABLE bool setLaunchAtLogin(bool enabled);
     Q_INVOKABLE void purgeRetention();
+    Q_INVOKABLE void previewSound();
 
     // keyboard / insertion capabilities
     Q_INVOKABLE QString hotkeyName() const;

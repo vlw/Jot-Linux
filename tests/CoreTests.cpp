@@ -479,6 +479,16 @@ private slots:
         QCOMPARE(TimeoutPolicy::waitBudget(8.0, 60.0, TranscriptionProvider::Hydrogen), 15.0);
         QCOMPARE(TimeoutPolicy::waitBudget(20.0, 20.0, TranscriptionProvider::Hydrogen), 20.0);
     }
+
+    void earconVolumeCurve()
+    {
+        QCOMPARE(AudioLevelCurve::earconGain(-10), 0.0);
+        QCOMPARE(AudioLevelCurve::earconGain(0), 0.0);
+        // 35% matches original ~1× amplitude; 100% scales 0.11-peak WAVs to ~0.88 without clipping.
+        QVERIFY(AudioLevelCurve::earconGain(35) > 0.9 && AudioLevelCurve::earconGain(35) < 1.1);
+        QCOMPARE(AudioLevelCurve::earconGain(100), 8.0);
+        QCOMPARE(AudioLevelCurve::earconGain(150), 8.0);
+    }
 };
 
 QTEST_MAIN(CoreTests)
