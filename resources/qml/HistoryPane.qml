@@ -186,11 +186,14 @@ Item {
                                 }
                             }
                             JButton {
-                                theme: pane.theme; small: true; text: qsTr("Retry")
+                                theme: pane.theme; small: true
+                                readonly property bool busy: (pane.hr, jot.isRetrying(modelData.id))
+                                text: busy ? qsTr("Retrying…") : qsTr("Retry")
+                                enabled: !busy
                                 visible: modelData.audioExists || (modelData.raw !== undefined && modelData.raw !== null)
                                 onClicked: jot.retryRecord(modelData.id)
                             }
-                            JButton { theme: pane.theme; kind: "plain"; icon: "window-close"; onClicked: jot.deleteRecord(modelData.id); ToolTip.visible: hovered; ToolTip.text: qsTr("Discard this recording") }
+                            JButton { theme: pane.theme; kind: "plain"; icon: "window-close"; onClicked: jot.deleteRecord(modelData.id); ToolTip.visible: hovered; ToolTip.delay: 500; ToolTip.text: qsTr("Discard this recording") }
                         }
                     }
                 }
@@ -272,6 +275,7 @@ Item {
 
     Menu {
         id: menu
+        popupType: Popup.Item
         property var record
         MenuItem { text: qsTr("Copy"); onTriggered: jot.copyText(menu.record.text) }
         MenuItem { text: qsTr("Retry Transcription"); onTriggered: jot.retryRecord(menu.record.id) }
@@ -365,7 +369,13 @@ Item {
                     font: pane.theme.labelSmall
                     color: pane.theme.inkVariant
                 }
-                JButton { theme: pane.theme; text: qsTr("Retry Transcription"); onClicked: jot.retryRecord(detail.record.id) }
+                JButton {
+                    theme: pane.theme
+                    readonly property bool busy: (pane.hr, jot.isRetrying(detail.record.id || ""))
+                    text: busy ? qsTr("Retrying…") : qsTr("Retry Transcription")
+                    enabled: !busy
+                    onClicked: jot.retryRecord(detail.record.id)
+                }
                 Item { Layout.fillWidth: true }
                 JButton { theme: pane.theme; kind: "destructive"; icon: "edit-delete"; onClicked: { jot.deleteRecord(detail.record.id); detail.close() } }
             }

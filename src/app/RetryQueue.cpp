@@ -59,10 +59,12 @@ void RetryQueue::retrySingle(const DictationRecord &record, std::function<void(O
 {
     if (m_manualIDs.contains(record.id)) { cb(Outcome::AlreadyRetrying); return; }
     m_manualIDs.insert(record.id);
+    emit retryingChanged();
     const bool completedAtPress = isCompleted(record.folder);
     acquireExclusive([=, this] {
         auto done = [=, this](Outcome o) {
             m_manualIDs.remove(record.id);
+            emit retryingChanged();
             finishExclusive();
             cb(o);
         };

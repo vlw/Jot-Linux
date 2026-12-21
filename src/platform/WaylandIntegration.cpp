@@ -4,14 +4,16 @@
 #include "ext-data-control-v1-client-protocol.h"
 #include "fake-input-client-protocol.h"
 
+#include <QCoreApplication>
 #include <QGuiApplication>
 #include <QLoggingCategory>
+#include <QSocketNotifier>
 #include <QThread>
 #include <wayland-client.h>
 
 #include <cerrno>
-#include <poll.h>
 #include <fcntl.h>
+#include <poll.h>
 #include <unistd.h>
 
 Q_LOGGING_CATEGORY(lcWayland, "jot.wayland")
@@ -56,23 +58,24 @@ WaylandIntegration &WaylandIntegration::instance()
     return w;
 }
 
+WaylandIntegration::~WaylandIntegration()
+{
+    shutdown();
+}
+
 bool WaylandIntegration::init()
 {
     if (m_initialized) return m_display != nullptr;
     m_initialized = true;
-    auto *native = qGuiApp->nativeInterface<QNativeInterface::QWaylandApplication>();
-    if (!native || !native->display()) {
+    if (QGuiApplication::platformName() == "offscreen") return false;
+    m_display = wl_display_connect(nullptr);
+    if (!m_display) {
         qCWarning(lcWayland) << "not running on Wayland";
         return false;
     }
-    m_display = native->display();
-    m_queue = wl_display_create_queue(m_display);
-    auto *wrapper = static_cast<wl_display *>(wl_proxy_create_wrapper(m_display));
-    wl_proxy_set_queue(reinterpret_cast<wl_proxy *>(wrapper), m_queue);
-    m_registry = wl_display_get_registry(wrapper);
-    wl_proxy_wrapper_destroy(wrapper);
+    m_registry = wl_display_get_registry(m_display);
     wl_registry_add_listener(m_registry, &kRegistryListener, this);
-    wl_display_roundtrip_queue(m_display, m_queue);
+    wl_display_roundtrip(m_display);
 
     if (m_dataControl && m_seat) {
         m_device = ext_data_control_manager_v1_get_data_device(m_dataControl, m_seat);
@@ -81,23 +84,79 @@ bool WaylandIntegration::init()
     if (m_fakeInput) {
         org_kde_kwin_fake_input_authenticate(m_fakeInput, "Jot", "Insert dictated text at the cursor");
     }
-    wl_display_roundtrip_queue(m_display, m_queue);
+    wl_display_roundtrip(m_display);
+    m_hasClipboardControl.store(m_dataControl && m_seat);
+    m_hasFakeInput.store(m_fakeInput != nullptr);
     qCInfo(lcWayland) << "clipboard control:" << hasClipboardControl() << "fake input:" << hasFakeInput();
 
-    // Events on the private queue are read by Qt's reader thread; dispatch them here.
-    m_pump.setInterval(25);
-    connect(&m_pump, &QTimer::timeout, this, &WaylandIntegration::dispatch);
-    m_pump.start();
+    m_thread.setObjectName("jot-wayland");
+    m_worker = new QObject;
+    m_worker->moveToThread(&m_thread);
+    connect(&m_thread, &QThread::started, m_worker, [this] { startNotifierOnThread(); });
+    connect(&m_thread, &QThread::finished, m_worker, &QObject::deleteLater);
+    if (auto *app = QCoreApplication::instance())
+        connect(app, &QCoreApplication::aboutToQuit, this, &WaylandIntegration::shutdown);
+    m_thread.start();
     return true;
 }
 
-void WaylandIntegration::dispatch()
+void WaylandIntegration::shutdown()
 {
-    if (!m_display || !m_queue) return;
-    // Qt's WaylandEventThread already reads the socket and routes our proxy's events
-    // into m_queue. Never call wl_display_prepare_read_queue from the GUI thread, as
-    // bumping reader_count 40x/s contends with Qt's reader thread and EGL swap waits.
-    wl_display_dispatch_queue_pending(m_display, m_queue);
+    m_hasClipboardControl.store(false);
+    m_hasFakeInput.store(false);
+    if (m_thread.isRunning() && m_worker) {
+        QMetaObject::invokeMethod(m_worker, [this] { cleanupOnThread(); }, Qt::BlockingQueuedConnection);
+        m_worker = nullptr;
+        m_thread.quit();
+        m_thread.wait(1000);
+    } else {
+        cleanupOnThread();
+    }
+}
+
+void WaylandIntegration::startNotifierOnThread()
+{
+    if (!m_display || !m_worker) return;
+    m_notifier = new QSocketNotifier(wl_display_get_fd(m_display), QSocketNotifier::Read, m_worker);
+    connect(m_notifier, &QSocketNotifier::activated, m_worker, [this] { dispatchOnThread(); });
+    dispatchOnThread();
+}
+
+void WaylandIntegration::dispatchOnThread()
+{
+    if (!m_display) return;
+    while (wl_display_prepare_read(m_display) != 0)
+        wl_display_dispatch_pending(m_display);
+    wl_display_flush(m_display);
+    pollfd pfd{wl_display_get_fd(m_display), POLLIN, 0};
+    if (::poll(&pfd, 1, 0) > 0) {
+        if (wl_display_read_events(m_display) < 0) {
+            qCWarning(lcWayland) << "Wayland display disconnected";
+            if (m_notifier) m_notifier->setEnabled(false);
+            m_hasClipboardControl.store(false);
+            m_hasFakeInput.store(false);
+            return;
+        }
+    } else {
+        wl_display_cancel_read(m_display);
+    }
+    wl_display_dispatch_pending(m_display);
+}
+
+void WaylandIntegration::cleanupOnThread()
+{
+    if (m_notifier) {
+        m_notifier->setEnabled(false);
+        delete m_notifier;
+        m_notifier = nullptr;
+    }
+    if (m_source) { ext_data_control_source_v1_destroy(m_source); m_source = nullptr; }
+    if (m_device) { ext_data_control_device_v1_destroy(m_device); m_device = nullptr; }
+    if (m_dataControl) { ext_data_control_manager_v1_destroy(m_dataControl); m_dataControl = nullptr; }
+    if (m_fakeInput) { org_kde_kwin_fake_input_destroy(m_fakeInput); m_fakeInput = nullptr; }
+    if (m_seat) { wl_seat_destroy(m_seat); m_seat = nullptr; }
+    if (m_registry) { wl_registry_destroy(m_registry); m_registry = nullptr; }
+    if (m_display) { wl_display_disconnect(m_display); m_display = nullptr; }
 }
 
 void WaylandIntegration::onGlobal(wl_registry *registry, uint32_t name, const char *interface, uint32_t version)
@@ -124,16 +183,30 @@ void WaylandIntegration::onSourceSend(ext_data_control_source_v1 *source, const 
         ::close(fd);
         return;
     }
-    // Write on a short worker thread so a stalled clipboard reader can never freeze the GUI thread.
-    const QByteArray bytes = m_clipboardBytes;
-    QThread *writer = QThread::create([bytes, fd] {
-        const char *p = bytes.constData();
-        qsizetype left = bytes.size();
-        fcntl(fd, F_SETFL, fcntl(fd, F_GETFL) | O_NONBLOCK);
+    fcntl(fd, F_SETFL, fcntl(fd, F_GETFL) | O_NONBLOCK);
+    const char *p = m_clipboardBytes.constData();
+    qsizetype left = m_clipboardBytes.size();
+    while (left > 0) {
+        const ssize_t n = ::write(fd, p, size_t(left));
+        if (n > 0) { p += n; left -= n; continue; }
+        if (n < 0 && errno == EINTR) continue;
+        if (n < 0 && errno == EAGAIN) break;
+        ::close(fd);
+        return;
+    }
+    if (left == 0) {
+        ::close(fd);
+        return;
+    }
+    // Remainder didn't fit in the pipe buffer: finish on a short worker thread.
+    const QByteArray rem(p, left);
+    QThread *writer = QThread::create([rem, fd] {
+        const char *rp = rem.constData();
+        qsizetype rleft = rem.size();
         int waitedMs = 0;
-        while (left > 0 && waitedMs < 1000) {
-            const ssize_t n = ::write(fd, p, size_t(left));
-            if (n > 0) { p += n; left -= n; continue; }
+        while (rleft > 0 && waitedMs < 1000) {
+            const ssize_t n = ::write(fd, rp, size_t(rleft));
+            if (n > 0) { rp += n; rleft -= n; continue; }
             if (n < 0 && errno == EINTR) continue;
             if (n < 0 && errno != EAGAIN) break;
             pollfd pfd{fd, POLLOUT, 0};
@@ -154,32 +227,42 @@ void WaylandIntegration::onSourceCancelled(ext_data_control_source_v1 *source)
 
 bool WaylandIntegration::setClipboard(const QString &text)
 {
-    if (!hasClipboardControl()) return false;
+    if (!hasClipboardControl() || !m_worker) return false;
+    QMetaObject::invokeMethod(m_worker, [this, bytes = text.toUtf8()] { setClipboardOnThread(bytes); }, Qt::QueuedConnection);
+    return true;
+}
+
+void WaylandIntegration::setClipboardOnThread(const QByteArray &bytes)
+{
+    if (!m_display || !m_dataControl || !m_device) return;
     if (m_source) {
         ext_data_control_source_v1_destroy(m_source);
         m_source = nullptr;
     }
-    m_clipboardBytes = text.toUtf8();
+    m_clipboardBytes = bytes;
     m_source = ext_data_control_manager_v1_create_data_source(m_dataControl);
     ext_data_control_source_v1_add_listener(m_source, &kSourceListener, this);
     for (const char *mime : {"text/plain;charset=utf-8", "text/plain", "UTF8_STRING", "STRING", "TEXT"})
         ext_data_control_source_v1_offer(m_source, mime);
     ext_data_control_device_v1_set_selection(m_device, m_source);
-    // Flush only: requests on one connection are ordered, so the paste chord sent
-    // afterwards cannot overtake the selection. A roundtrip here could wait on readers.
     wl_display_flush(m_display);
-    return true;
 }
 
 bool WaylandIntegration::sendChord(const QList<int> &keys)
 {
-    if (!m_fakeInput) return false;
+    if (!hasFakeInput() || !m_worker) return false;
+    QMetaObject::invokeMethod(m_worker, [this, keys] { sendChordOnThread(keys); }, Qt::QueuedConnection);
+    return true;
+}
+
+void WaylandIntegration::sendChordOnThread(const QList<int> &keys)
+{
+    if (!m_display || !m_fakeInput) return;
     for (int k : keys) org_kde_kwin_fake_input_keyboard_key(m_fakeInput, uint32_t(k), 1);
     wl_display_flush(m_display);
     QThread::msleep(12);
     for (auto it = keys.rbegin(); it != keys.rend(); ++it) org_kde_kwin_fake_input_keyboard_key(m_fakeInput, uint32_t(*it), 0);
     wl_display_flush(m_display);
-    return true;
 }
 
 } // namespace jot

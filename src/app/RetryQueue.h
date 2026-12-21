@@ -23,10 +23,14 @@ public:
     explicit RetryQueue(HistoryStore *store, QObject *parent = nullptr);
     void retrySingle(const DictationRecord &record, std::function<void(Outcome)> cb);
     bool isBusy() const { return m_draining; }
+    bool isRetrying(const QString &id) const { return m_manualIDs.contains(id); }
     std::optional<TranscriptionError> lastFailure() const { return m_lastFailure; }
     TranscriptionProvider lastTranscriptionProvider() const { return m_lastProvider; }
 
     std::function<void(const QString &)> onTranscriptCopied;
+
+signals:
+    void retryingChanged();
 
 private:
     enum class Process { Recovered, StillOffline, Blocked, Failed, Skipped, AudioUnavailable, KeptPreviousTranscript };

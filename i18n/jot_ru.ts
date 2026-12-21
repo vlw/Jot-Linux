@@ -830,6 +830,10 @@ they're spelled right in every dictation.</source>
         <translation>Повторить</translation>
     </message>
     <message>
+        <source>Retrying…</source>
+        <translation>Повтор…</translation>
+    </message>
+    <message>
         <source>Discard this recording</source>
         <translation>Удалить эту запись</translation>
     </message>

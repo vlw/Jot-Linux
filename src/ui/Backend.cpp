@@ -54,9 +54,10 @@ Backend::Backend(DictationController *controller, QObject *parent)
     connect(&HotkeyEngine::instance(), &HotkeyEngine::backendChanged, this, [this] { ++m_rev; emit revChanged(); });
     auto *debounce = new QTimer(this);
     debounce->setSingleShot(true);
-    debounce->setInterval(250);
+    debounce->setInterval(0);
     connect(debounce, &QTimer::timeout, this, [this] { ++m_historyRev; emit historyRevChanged(); });
     connect(controller->history(), &HistoryStore::changed, debounce, qOverload<>(&QTimer::start));
+    connect(controller->retryQueue(), &RetryQueue::retryingChanged, debounce, qOverload<>(&QTimer::start));
     connect(&DictionaryStore::instance(), &DictionaryStore::changed, this, [this] { ++m_dictRev; emit dictRevChanged(); });
     connect(QGuiApplication::styleHints(), &QStyleHints::colorSchemeChanged, this, &Backend::darkModeChanged);
     connect(&HotkeyEngine::instance(), &HotkeyEngine::keyCaptured, this, [this](int code) {
@@ -757,6 +758,11 @@ void Backend::deleteAllHistory()
 void Backend::retryRecord(const QString &id)
 {
     if (const auto r = m_controller->history()->record(id)) m_controller->retryFromHistory(*r);
+}
+
+bool Backend::isRetrying(const QString &id) const
+{
+    return m_controller->retryQueue()->isRetrying(id);
 }
 
 void Backend::copyText(const QString &text) { Inserter::instance().copyOnly(text); }

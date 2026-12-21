@@ -117,6 +117,7 @@ public:
     Q_INVOKABLE void deleteRecord(const QString &id);
     Q_INVOKABLE void deleteAllHistory();
     Q_INVOKABLE void retryRecord(const QString &id);
+    Q_INVOKABLE bool isRetrying(const QString &id) const;
     Q_INVOKABLE void copyText(const QString &text);
     Q_INVOKABLE void playAudio(const QString &id);
     Q_INVOKABLE void stopAudio();
